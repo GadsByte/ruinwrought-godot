@@ -11,6 +11,7 @@ var mode
 var breaker
 var address
 var info
+var map_info
 var panel
 var action="Move"
 var hover=Vector2i(-100,-100)
@@ -78,6 +79,7 @@ func menu(msg=""):
   var y=234+94*floori(i/2.0)
   label("P%d"%(i+1),x,y,60,44).modulate=Color(colors[i])
   picks.append(opt(game.N,x+50,y,i))
+ map_info=label("",94,510,400,40,17)
  count.item_selected.connect(update_seats)
  update_seats(0)
  btn("Local hotseat",94,650,245,begin)
@@ -90,6 +92,8 @@ func menu(msg=""):
  label("ENet   /   UDP 24568      •      Host sets all armies. Match starts when every seat connects.",94,812,1280,38)
 func update_seats(n):
  for i in 8:picks[i].disabled=i>=n+2
+ var dimensions=game.Layout.dimensions(n+2)
+ map_info.text="%d × %d hexes  •  %d tiles"%[dimensions.x,dimensions.y,dimensions.x*dimensions.y]
 func host():
  var peer=ENetMultiplayerPeer.new()
  if peer.create_server(24568,count.selected+1)!=OK:
@@ -171,12 +175,20 @@ func send(a,p):
  elif game.play(a,p):
   action="Move"
   sync()
-func radius():return minf(50,593.0/(game.s.w+0.5))*zoom
+func radius():
+ # Fit both axes to the playable viewport, accounting for staggered rows.
+ var horizontal=1060.0/(sqrt(3.0)*(game.s.w+0.5))
+ var vertical=680.0/(1.5*(game.s.height-1)+2)
+ return minf(50.0,minf(horizontal,vertical))*zoom
 func pos(p):
- return Vector2(555,435)+pan+Vector2(1.73205*(p.x+p.y*0.5-(game.s.w-0.5)/2),1.5*(p.y-3.5))*radius()
+ return Vector2(550,437)+pan+Vector2(sqrt(3.0)*(p.x+p.y*0.5-(game.s.w-0.5)/2),1.5*(p.y-(game.s.height-1)/2.0))*radius()
 func _unhandled_input(e):
  if !game.s:return
  if e is InputEventMouseMotion:
+  if not Rect2(0,84,1100,706).has_point(e.position):
+   hover=Vector2i(-100,-100)
+   queue_redraw()
+   return
   if e.button_mask&MOUSE_BUTTON_MASK_RIGHT:pan+=e.relative
   hover=Vector2i(-100,-100)
   var best=radius()
@@ -187,6 +199,7 @@ func _unhandled_input(e):
     best=d
   queue_redraw()
  if e is InputEventMouseButton and e.pressed:
+  if not Rect2(0,84,1100,706).has_point(e.position):return
   if e.button_index==1:send("Select" if game.s.sel<0 else action,hover)
   elif e.button_index in [4,5]:zoom=clampf(zoom*(1.12 if e.button_index==4 else 0.89),0.7,4)
   queue_redraw()
@@ -210,7 +223,13 @@ func _draw():
   if p==hover or (u and u.p==p):
    poly.append(poly[0])
    draw_polyline(poly,Color.WHITE,2)
-  if tile.owner>=0:ink("P%d"%(tile.owner+1),v.x-r*.22,v.y-r*.57,clampi(int(r*.32),10,20))
+  if tile.owner>=0:
+   var objective_color=Color(colors[tile.owner])
+   if tile.spent:objective_color=objective_color.darkened(0.5)
+   draw_arc(v,r*0.67,0,TAU,24,objective_color,2.0,true)
+   var objective_size=clampi(int(r*.32),10,20)
+   ink("P%d"%(tile.owner+1),v.x-r*.26,v.y-r*.48,objective_size)
+   if tile.spent:draw_line(v+Vector2(-0.26,0.22)*r,v+Vector2(0.26,-0.22)*r,objective_color,2.0)
   if tile.terrain:ink(tile.terrain,v.x-5,v.y+6)
  for x in s.units:
   var v=pos(x.p)

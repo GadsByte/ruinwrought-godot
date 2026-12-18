@@ -43,12 +43,44 @@ Automatic reactions include Legionary retreat and Alchemist rescue.
 Blocked Behemoth pushes pin for one activation. Select pinned units to skip.
 Corpses block until round end. Warder kills prevent revival. Rotate initiative.
 Last survivor wins, otherwise highest proportion of HP after eight rounds.
-Equal scores draw. Larger maps expand horizontally, with one sector per pair.
-Odd seats have asymmetric access. These are experimental free-for-all layouts.
+Equal scores draw.
+
+## Battlefields
+The original 9 by 8 duel map is unchanged. Larger maps grow in both
+dimensions and have perimeter deployment and one centrally clustered
+objective per player. The nearest objectives still belong to opponents.
+The layout definitions live in map_layout.gd and use odd-r offset coordinates;
+the engine converts them to axial coordinates.
+
+| Players | Columns × rows | Tiles |
+| --- | --- | --- |
+| 2 | 9 × 8 | 72 |
+| 3 | 11 × 10 | 110 |
+| 4 | 12 × 12 | 144 |
+| 5 | 13 × 12 | 156 |
+| 6 | 14 × 12 | 168 |
+| 7 | 15 × 14 | 210 |
+| 8 | 16 × 14 | 224 |
+
+Players on larger maps deploy clockwise from the north. Even-numbered maps
+are symmetric under 180-degree rotation. Odd-numbered maps have approximate
+angular spacing. The closest starting unit of each faction is within one
+hex of the other factions' nearest-objective distances; the longer route to
+its own claimable objective still encourages an advance across the centre.
+Balance remains provisional. Camera fits the entire board to the battlefield
+viewport using both dimensions. Centre resets zoom/pan. Objective rings use
+seat colours; labels identify their owner. All online participants should
+run the same build.
 
 ## Testing
-Run `godot --headless -s test.gd` for simulated matches or `bash check.sh`
-on Linux with Godot on PATH for two ENet processes on localhost.
+Run `godot --headless -s test.gd` for simulated matches,
+`godot --headless -s map_test.gd` for occupancy and objective layout checks,
+`godot --headless -s smoke.gd` for camera and scene checks, or
+`bash check.sh` on Linux with Godot on PATH for two ENet processes on localhost.
+For multi-client checks run `godot --headless -s network_map_test.gd -- --server`
+and three guest processes running `godot --headless -s network_map_test.gd`.
+Use `--eight` after the argument separator in all eight processes to test
+the eight-player map; all peers should print the same MAP_SYNC checksum.
 This is a playable prototype. Automatic deployment, simple 3D hexes, token
 overlays and revised ability effects. No campaign, bosses, fog, team mode,
 matchmaking, art pack or AI opponents. The dice preset is an approximation.

@@ -1,4 +1,5 @@
 extends RefCounted
+const Layout = preload("res://map_layout.gd")
 const N=["Verdigris Crucible","Ossuary Dominion","Ivory Inquisition","Hollow Court","Ashen Covenant","Ironbound","Thorn Communion","Veilborn","Gallows Company"]
 const R=["Grunt","Ranger","Healer","Heavy","Captain","Specialist"]
 const F=[
@@ -30,17 +31,17 @@ func dist(a,b):
  return maxi(maxi(abs(v.x),abs(v.y)),abs(v.x+v.y))
 func start(fs,size,mode,b):
  var n=fs.size()
- var w=9*ceili(n/2.0)
- s={"units":[],"tiles":{},"round":1,"turn":0,"first":0,"sel":-1,"rev":0,"mode":mode,"n":n,"w":w,"end":"","log":[],"passed":[],"hp":[],"fs":fs}
- for r in 8:
+ var layout=Layout.layout(n)
+ var w=layout.dimensions.x
+ var height=layout.dimensions.y
+ s={"units":[],"tiles":{},"round":1,"turn":0,"first":0,"sel":-1,"rev":0,"mode":mode,"n":n,"w":w,"height":height,"end":"","log":[],"passed":[],"hp":[],"fs":fs}
+ for r in height:
   for c in w:
-   s.tiles[hex(c,r)]={"terrain":"!","owner":-1,"spent":false} if r in [3,4] and c%9 in [1,7] else {"terrain":"","owner":-1,"spent":false}
+   s.tiles[hex(c,r)]={"terrain":"!" if Vector2i(c,r) in layout.hazards else "","owner":-1,"spent":false}
  for i in n:
   var f=fs[i]
-  var off=9*floori(i/2.0)
-  var top=i%2==0
-  var obj=s.tiles[hex(off+4,4 if top else 3)]
-  obj.owner=i
+  var obj_pos=layout.objectives[i]
+  s.tiles[hex(obj_pos.x,obj_pos.y)].owner=i
   s.hp.append(0)
   for j in size:
    var k=[0,0,0,3,4,2,1,5][j]
@@ -56,9 +57,8 @@ func start(fs,size,mode,b):
     name="Crucible Breaker"
     skill="+1 after moving two steps"
     m=3
-   var c=[2,4,6,3,5,4,2,6][j]
-   var r=1 if j<5 else 0
-   var p=hex(off+(c if top else 8-c),r if top else 7-r)
+   var spawn=layout.spawns[i][j]
+   var p=hex(spawn.x,spawn.y)
    s.hp[i]+=h
    s.units.append({"p":p,"i":i,"k":k,"f":f,"name":name,"help":skill,"h":h,"max":h,"m":m,"mp":m,"atk":true,"act":true,"done":false,"once":true,"react":true,"pin":false,"dead":false,"slow":0,"speed":0,"arm":0,"power":0,"mark":0,"drain":false,"cover":false,"bonus":0,"steps":0})
 func at(p):
