@@ -1,0 +1,272 @@
+extends Node2D
+var board=preload("res://board.gd").new()
+var game=preload("res://rules.gd").new()
+var seats=[1]
+var net=0
+var me=0
+var count
+var picks=[]
+var size
+var mode
+var breaker
+var address
+var info
+var panel
+var action="Move"
+var hover=Vector2i(-100,-100)
+var zoom=1.0
+var pan=Vector2.ZERO
+var colors=["83dbc1","f29370","a6baff","f4d582","df96db","99d777","65caff","eb809d"]
+func ui(c,x,y,w,h):
+ panel.add_child(c)
+ c.position=Vector2(x,y)
+ c.size=Vector2(w,h)
+ return c
+func label(t,x,y,w,h,sz=18):
+ var c=Label.new()
+ c.text=t
+ c.add_theme_font_size_override("font_size",sz)
+ return ui(c,x,y,w,h)
+func btn(t,x,y,w,cb):
+ var c=Button.new()
+ c.text=t
+ c.pressed.connect(cb)
+ return ui(c,x,y,w,46)
+func opt(arr,x,y,i=0):
+ var c=OptionButton.new()
+ for v in arr:c.add_item(str(v))
+ c.select(i)
+ return ui(c,x,y,283,44)
+func clear():
+ board.reset()
+ if panel:
+  remove_child(panel)
+  panel.queue_free()
+ panel=Control.new()
+ add_child(panel)
+ queue_redraw()
+func _ready():
+ add_child(board)
+ RenderingServer.set_default_clear_color(Color("10191c"))
+ multiplayer.peer_connected.connect(connected)
+ multiplayer.server_disconnected.connect(func():menu("Host disconnected"))
+ multiplayer.connection_failed.connect(func():menu("Connection failed"))
+ multiplayer.peer_disconnected.connect(func(id):
+  if net==1 and id in seats:menu("Player disconnected • session closed"))
+ menu("")
+ if "--host" in OS.get_cmdline_user_args():host()
+ if "--join" in OS.get_cmdline_user_args():join()
+func menu(msg=""):
+ net=0
+ multiplayer.multiplayer_peer=OfflineMultiplayerPeer.new()
+ game.s={}
+ seats=[1]
+ me=0
+ clear()
+ label("R U I N W R O U G H T",90,48,1100,90,52).modulate=Color("e1c58d")
+ label("THE WORLD ENDED.    THE WAR DID NOT.",94,140,900,40)
+ label("SKIRMISH    /    HOST OPTIONS",94,234,500,32)
+ count=opt(["2 players","3 players","4 players","5 players","6 players","7 players","8 players"],94,282)
+ size=opt(["8 units • expanded","6 units • classic"],94,338)
+ mode=opt(["Fixed damage","Bounded  ±1","Classic dice"],94,394)
+ breaker=CheckBox.new()
+ breaker.text="Crucible Breaker replaces Projector"
+ ui(breaker,94,456,370,40)
+ picks=[]
+ for i in 8:
+  var x=530+395*(i%2)
+  var y=234+94*floori(i/2.0)
+  label("P%d"%(i+1),x,y,60,44).modulate=Color(colors[i])
+  picks.append(opt(game.N,x+50,y,i))
+ count.item_selected.connect(update_seats)
+ update_seats(0)
+ btn("Local hotseat",94,650,245,begin)
+ btn("Host online",358,650,245,host)
+ address=LineEdit.new()
+ address.text="127.0.0.1"
+ ui(address,710,650,300,46)
+ btn("Join by IP",1026,650,245,join)
+ info=label(msg,94,730,1250,60,21)
+ label("ENet   /   UDP 24568      •      Host sets all armies. Match starts when every seat connects.",94,812,1280,38)
+func update_seats(n):
+ for i in 8:picks[i].disabled=i>=n+2
+func host():
+ var peer=ENetMultiplayerPeer.new()
+ if peer.create_server(24568,count.selected+1)!=OK:
+  info.text="Port unavailable"
+  return
+ net=1
+ multiplayer.multiplayer_peer=peer
+ wait_screen("Hosting • waiting for players")
+func join():
+ var peer=ENetMultiplayerPeer.new()
+ if peer.create_client(address.text.strip_edges(),24568)!=OK:
+  info.text="Invalid address"
+  return
+ net=2
+ multiplayer.multiplayer_peer=peer
+ wait_screen("Connecting • waiting for host")
+func wait_screen(t):
+ for c in panel.get_children():c.hide()
+ info.show()
+ info.text=t
+ btn("Cancel",94,620,180,menu)
+func connected(id):
+ if net!=1:return
+ seats.append(id)
+ info.text="Connected %d / %d"%[seats.size(),count.selected+2]
+ if seats.size()==count.selected+2:
+  multiplayer.multiplayer_peer.refuse_new_connections=true
+  begin()
+func begin():
+ var fs=[]
+ for i in count.selected+2:fs.append(picks[i].selected)
+ game.start(fs,8 if size.selected==0 else 6,mode.selected,breaker.button_pressed)
+ hud()
+ sync()
+func hud():
+ clear()
+ zoom=1
+ pan=Vector2.ZERO
+ action="Move"
+ for i in 5:
+  var a=["Move","Attack","Heal","Skill","Claim"][i]
+  btn(a,45+i*139,808,128,choose.bind(a))
+ btn("End activation",755,808,195,finish)
+ btn("Centre",970,808,130,centre)
+ btn("Brace",1120,575,129,brace)
+ btn("Delay",1260,575,130,delay)
+ btn("Leave match",1190,808,193,menu)
+func brace():
+ if game.s.sel>=0:send("Brace",game.s.units[game.s.sel].p)
+func delay():
+ send("Delay",Vector2i.ZERO)
+func centre():
+ pan=Vector2.ZERO
+ zoom=1
+ queue_redraw()
+func choose(a):
+ action=a
+ queue_redraw()
+func finish():
+ send("End",Vector2i.ZERO)
+func sync():
+ if net==1:
+  for i in range(1,seats.size()):receive.rpc_id(seats[i],game.s,i)
+ queue_redraw()
+@rpc("authority","call_remote","reliable")
+func receive(state,id):
+ if !game.s:hud()
+ me=id
+ game.s=state
+ action="Move"
+ queue_redraw()
+@rpc("any_peer","call_remote","reliable")
+func request(a:String,p:Vector2i,rev:int):
+ if net==1 and game.s and rev==game.s.rev and multiplayer.get_remote_sender_id()==seats[game.s.turn]:
+  if game.play(a,p):sync()
+func send(a,p):
+ if net and me!=game.s.turn:return
+ if net==2:request.rpc_id(1,a,p,game.s.rev)
+ elif game.play(a,p):
+  action="Move"
+  sync()
+func radius():return minf(50,593.0/(game.s.w+0.5))*zoom
+func pos(p):
+ return Vector2(555,435)+pan+Vector2(1.73205*(p.x+p.y*0.5-(game.s.w-0.5)/2),1.5*(p.y-3.5))*radius()
+func _unhandled_input(e):
+ if !game.s:return
+ if e is InputEventMouseMotion:
+  if e.button_mask&MOUSE_BUTTON_MASK_RIGHT:pan+=e.relative
+  hover=Vector2i(-100,-100)
+  var best=radius()
+  for p in game.s.tiles:
+   var d=pos(p).distance_to(e.position)
+   if d<best:
+    hover=p
+    best=d
+  queue_redraw()
+ if e is InputEventMouseButton and e.pressed:
+  if e.button_index==1:send("Select" if game.s.sel<0 else action,hover)
+  elif e.button_index in [4,5]:zoom=clampf(zoom*(1.12 if e.button_index==4 else 0.89),0.7,4)
+  queue_redraw()
+func ink(t,x,y,sz=18,col="e3e7dc"):
+ draw_string(ThemeDB.fallback_font,Vector2(x,y),str(t),HORIZONTAL_ALIGNMENT_LEFT,-1,sz,Color(col))
+func _draw():
+ var s=game.s
+ if !s:return
+ var u=s.units[s.sel] if s.sel>=0 else {}
+ var r=radius()
+ for p in s.tiles:
+  var v=pos(p)
+  var poly=PackedVector2Array()
+  for i in 6:poly.append(v+Vector2.UP.rotated(i*PI/3)*(r-1.4))
+  var tile=s.tiles[p]
+  var c="374648" if (p.x+p.y)%2 else "304044"
+  if tile.terrain:c="854935" if tile.terrain=="!" else "665571"
+  if tile.owner>=0:c="806839"
+  if u and game.legal(u,action,p):c="487d69" if action=="Move" else "9e5548"
+  board.tile(p,v,r,c)
+  if p==hover or (u and u.p==p):
+   poly.append(poly[0])
+   draw_polyline(poly,Color.WHITE,2)
+  if tile.owner>=0:ink("P%d"%(tile.owner+1),v.x-r*.22,v.y-r*.57,clampi(int(r*.32),10,20))
+  if tile.terrain:ink(tile.terrain,v.x-5,v.y+6)
+ for x in s.units:
+  var v=pos(x.p)
+  if x.h:
+   var col=Color(colors[x.i])
+   draw_circle(v,r*.55,col.darkened(.48 if x.done else 0))
+   var sz=clampi(int(r*.48),10,32)
+   ink(["G","R","M","H","C","S"][x.k],v.x-sz*.36,v.y+sz*.34,sz,"10191c")
+   draw_line(v+Vector2(-.52,.62)*r,v+Vector2(.52,.62)*r,Color.BLACK,4)
+   draw_line(v+Vector2(-.52,.62)*r,v+Vector2(-.52+1.04*x.h/x.max,.62)*r,col,4)
+   if x.pin:ink("×",v.x+10,v.y,22)
+  elif x.dead:ink("†",v.x-4,v.y,22)
+ draw_rect(Rect2(0,0,1440,84),Color("10191c"))
+ draw_rect(Rect2(0,790,1440,110),Color("10191c"))
+ draw_rect(Rect2(1100,84,340,706),Color("1c292d"))
+ ink("R U I N W R O U G H T",42,51,23,"e1c58d")
+ ink("ROUND %d / 8"%s.round,398,51,21)
+ ink(s.end if s.end else "P%d   %s"%[s.turn+1,game.N[s.fs[s.turn]]],640,51,24,colors[s.turn])
+ ink("Hotseat" if !net else "You • P%d"%(me+1),1200,51)
+ ink("Choose a ready unit" if !u else action+"   /   "+u.name,1120,130,18,"e1c58d")
+ var x=game.at(hover)
+ if !x:x=u
+ if x:
+  ink(x.name,1120,182,21,colors[x.i])
+  ink("%s    %d/%d HP    %d MP"%[game.R[x.k],x.h,x.max,x.mp],1120,215)
+  draw_multiline_string(ThemeDB.fallback_font,Vector2(1120,252),x.help,HORIZONTAL_ALIGNMENT_LEFT,288,17)
+ if s.tiles.has(hover):
+  var t=s.tiles[hover]
+  ink(("P%d objective "%(t.owner+1)+("spent" if t.spent else "ready")) if t.owner>=0 else ("Hazard" if t.terrain=="!" else "Ground"),1120,333)
+ if u:
+  ink("Attack %s   •   Ability %s"%["ready" if u.atk else "used","ready" if u.act else "used"],1120,372,16)
+ ink("BATTLE RECORD",1120,425,16,"e1c58d")
+ for i in s.log.size():ink(s.log[i],1120,462+i*19,16)
+ if x:
+  var base=[3,2,2,5,5,2][x.k]
+  var value=[str(base),str(base-1)+"–"+str(base+1),"2d6" if base==5 else ("1d6" if base==3 else "1d4")][s.mode]
+  if x.name=="Vitriol Projector":value=["4 / 2","3–5 / 1–3","1d6 / 1d4"][s.mode]
+  ink("Base damage  "+value+("   •   Braced" if x.get("brace",false) else ""),1120,660,17)
+ ink("G Infantry    R Ranger    M Medic",1120,700,16)
+ ink("H Heavy    C Captain    S Specialist",1120,730,16)
+ ink("Wheel zoom   /   Right-drag pan",1120,766,16)
+
+func _process(_delta):
+ if "--probe" not in OS.get_cmdline_user_args() or !game.s:return
+ var s=game.s
+ if s.rev>=4:
+  if !has_meta("complete"):
+   set_meta("complete",true)
+   print("SYNC ",s.rev," ",hash(s))
+   await get_tree().create_timer(0.5).timeout
+   get_tree().quit()
+ elif s.turn==me and get_meta("sent",-1)!=s.rev:
+  set_meta("sent",s.rev)
+  if s.sel<0:
+   for u in s.units:
+    if u.i==me:
+     send("Select",u.p)
+     break
+  else:finish()
