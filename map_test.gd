@@ -14,6 +14,7 @@ func _init():
    assert(state.tiles.size()==w*height)
    assert(state.units.size()==count*size)
    var occupied={}
+   var minimum_gap=999
    var objectives={}
    for p in state.tiles:
     var t=state.tiles[p]
@@ -30,6 +31,12 @@ func _init():
     assert(state.tiles.has(u.p))
     assert(not occupied.has(u.p))
     assert(state.tiles[u.p].owner==-1 and state.tiles[u.p].terrain=="")
+    var column=u.p.x+floori(u.p.y/2.0)
+    var depth=mini(mini(column,w-1-column),mini(u.p.y,height-1-u.p.y))
+    assert(depth<=1, "Deployment must remain on the outer two tile layers")
+    for other in occupied:
+     if occupied[other]!=u.i:
+      minimum_gap=mini(minimum_gap,game.dist(u.p,other))
     occupied[u.p]=u.i
    var nearest=[]
    for i in count:
@@ -43,6 +50,11 @@ func _init():
     nearest.append(minimum)
     assert(own>minimum)
    assert(nearest.max()-nearest.min()<=1)
+   if count>2:
+    var minimum_objective_distance={3:3,4:3,5:3,6:3,7:4,8:4}
+    var minimum_enemy_gap={3:5,4:4,5:4,6:4,7:3,8:2}
+    assert(nearest.min()>=minimum_objective_distance[count])
+    assert(minimum_gap>=minimum_enemy_gap[count])
    if count%2==0:
     for p in occupied:
      var c=p.x+floori(p.y/2.0)
@@ -50,5 +62,5 @@ func _init():
      assert(occupied.has(opposite))
      var partner=1-occupied[p] if count==2 else (occupied[p]+count/2)%count
      assert(occupied[opposite]==partner)
-   print("%d players, %d units each: %dx%d, nearest objective ranges %s" % [count,size,w,height,str(nearest)])
+   print("%d players, %d units each: %dx%d, nearest objectives %s, closest opposing deployments %d" % [count,size,w,height,str(nearest),minimum_gap])
  quit()

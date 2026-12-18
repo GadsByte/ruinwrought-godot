@@ -47,7 +47,8 @@ Equal scores draw.
 
 ## Battlefields
 The original 9 by 8 duel map is unchanged. Larger maps grow in both
-dimensions and have perimeter deployment and one centrally clustered
+dimensions and deploy every unit on one of the outer two tile layers, with
+open space between the starting armies and one centrally clustered
 objective per player. The nearest objectives still belong to opponents.
 The layout definitions live in map_layout.gd and use odd-r offset coordinates;
 the engine converts them to axial coordinates.
@@ -67,7 +68,10 @@ are symmetric under 180-degree rotation. Odd-numbered maps have approximate
 angular spacing. The closest starting unit of each faction is within one
 hex of the other factions' nearest-objective distances; the longer route to
 its own claimable objective still encourages an advance across the centre.
-Balance remains provisional. Camera fits the entire board to the battlefield
+For three to six players the closest opposing starting units are at least
+four hex steps apart; for seven players they are at least three steps apart.
+Eight-player maps are more crowded along the perimeter (two steps), but
+all armies start farther from the central objectives. Balance remains provisional. Camera fits the entire board to the battlefield
 viewport using both dimensions. Centre resets zoom/pan. Objective rings use
 seat colours; labels identify their owner. All online participants should
 run the same build.
