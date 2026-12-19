@@ -6,7 +6,7 @@ func _init():
    var fs=[]
    for i in n:fs.append((i+mode)%9)
    g.start(fs,9,mode,false)
-   for step in 1800:
+   for step in range(g.s.cap*g.s.units.size()*12):
     if g.s.end:break
     if g.s.pending:
      assert(g.play("Choose",g.s.pending.options[0]))
