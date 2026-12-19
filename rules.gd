@@ -35,7 +35,7 @@ func start(fs,size,mode,b,config={}):
  var w=layout.dimensions.x
  var height=layout.dimensions.y
  s={"units":[],"tiles":{},"round":1,"turn":0,"first":0,"sel":-1,"rev":0,"mode":mode,"n":n,"w":w,"height":height,"end":"","log":[],"passed":[],"hp":[],"fs":fs}
- s.cap=int(config.get("cap",n+6+int(size==8)*2))
+ s.cap=int(config.get("cap",n+6+int(size==9)*2))
  s.control=config.get("control",true)
  s.seconds=config.get("seconds",30)
  s.deploy=config.get("deploy",false)
@@ -74,7 +74,7 @@ func start(fs,size,mode,b,config={}):
   s.tiles[hex(obj_pos.x,obj_pos.y)].owner=i
   s.hp.append(0)
   for j in size:
-   var k=[0,0,0,3,4,2,0,5][j]
+   var k=[0,0,0,3,4,2,0,5,1][j]
    if f==8 and k==0:k=1
    var h=[6,5,6,10,12,5][k]
    if f==5 and k in [0,3]:h+=1 if k==0 else 2
@@ -457,6 +457,8 @@ func formation(a,p):
   for j in s.army:
    var cell=zone[indices[j]]
    s.units[base+j].p=hex(cell.x,cell.y)
+  s.placing=-1
+ elif a=="Manual":
   s.placing=-1
  elif a=="Place":
   var other=at(p)

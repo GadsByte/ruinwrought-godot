@@ -75,12 +75,13 @@ func menu(msg=""):
  label("THE WORLD ENDED.    THE WAR DID NOT.",94,140,900,40)
  label("SKIRMISH    /    HOST OPTIONS",94,234,500,32)
  count=opt(["2 players","3 players","4 players","5 players","6 players","7 players","8 players"],94,282)
- size=opt(["6 units • Standard","8 units • Expanded"],94,338)
+ size=opt(["6 units • Standard","9 units • Expanded"],94,338)
  mode=opt(["Fixed damage","Bounded  ±1","Classic dice"],94,394,2)
  breaker=CheckBox.new()
  breaker.text="Experimental Breaker"
  deployment=CheckBox.new()
- deployment.text="Choose formations"
+ deployment.text="Deployment • manual or preset"
+ deployment.disabled=true
  deployment.button_pressed=true
  ui(deployment,94,565,350,40)
  control=CheckBox.new()
@@ -152,7 +153,7 @@ func connected(id):
 func begin():
  var fs=[]
  for i in count.selected+2:fs.append(picks[i].selected)
- game.start(fs,6 if size.selected==0 else 8,mode.selected,breaker.button_pressed,{"deploy":deployment.button_pressed and "--probe" not in OS.get_cmdline_user_args(),"control":control.button_pressed,"cap":int(limit.value),"seconds":int(seconds.value)})
+ game.start(fs,6 if size.selected==0 else 9,mode.selected,breaker.button_pressed,{"deploy":deployment.button_pressed and "--probe" not in OS.get_cmdline_user_args(),"control":control.button_pressed,"cap":int(limit.value),"seconds":int(seconds.value)})
  prompt_rev=-1
  hud()
  sync()
@@ -161,9 +162,9 @@ func hud():
  zoom=1
  pan=Vector2.ZERO
  action="Move"
- for j in 4:
-  var choice=["Line","Guard","Flank","Lock"][j]
-  var button=btn(choice,42+j*180,808,165,send.bind(choice,Vector2i.ZERO))
+ for j in 5:
+  var choice=["Manual","Line","Guard","Flank","Lock"][j]
+  var button=btn("Lock formation" if choice=="Lock" else choice,42+j*180,808,165,send.bind(choice,Vector2i.ZERO))
   button.set_meta("deploy",true)
  for i in 5:
   var a=["Move","Attack","Heal","Skill","Claim"][i]
@@ -310,7 +311,16 @@ func _draw():
   ink("P%d • %s • click green hex%s"%[game.actor()+1,s.pending.title,("  %ds"%ceili(timer)) if net and s.pending.optional else ""],545,51,18,colors[game.actor()])
  else:ink(s.end if s.end else "P%d   %s"%[s.turn+1,game.N[s.fs[s.turn]]],600,51,22,colors[s.turn])
  ink("Hotseat" if !net else "You • P%d"%(me+1),1200,51)
- ink("Choose a ready unit" if !u else action+"   /   "+u.name,1120,130,18,"e1c58d")
+ if s.deploy:
+  ink("DEPLOYMENT   P%d"%(game.actor()+1),1120,130,20,"e1c58d")
+  ink("Choose a preset or rearrange",1120,425,17)
+  ink("units on the green tiles.",1120,450,17)
+  ink("1. Click your unit.",1120,495,17)
+  ink("2. Click a tile to move or swap.",1120,520,17)
+  ink("3. Lock your formation.",1120,545,17)
+  if s.placing>=0:ink("Selected: "+s.units[s.placing].name,1120,590,16)
+  elif net and game.actor()!=me:ink("Waiting for P%d"%(game.actor()+1),1120,590,16)
+ else:ink("Choose a ready unit" if !u else action+"   /   "+u.name,1120,130,18,"e1c58d")
  var x=game.at(hover)
  if !x:x=u
  if x:
@@ -322,6 +332,7 @@ func _draw():
   ink(("P%d objective "%(t.owner+1)+("spent" if t.spent else "ready")) if t.owner>=0 else ("Hazard" if t.terrain=="!" else "Ground"),1120,333)
  if u:
   ink("Attack %s   •   Ability %s"%["ready" if u.atk else "used","ready" if u.act else "used"],1120,372,16)
+ if s.deploy:return
  ink("BATTLE RECORD",1120,425,16,"e1c58d")
  for i in s.log.size():ink(s.log[i],1120,462+i*19,16)
  if x:

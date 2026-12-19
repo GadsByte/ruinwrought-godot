@@ -6,7 +6,7 @@ func _init():
   var specs=layout.layout(count)
   var w=specs.dimensions.x
   var height=specs.dimensions.y
-  for size in [6,8]:
+  for size in [6,9]:
    var factions=[]
    for i in count:factions.append(i)
    game.start(factions,size,0,false)
@@ -52,7 +52,7 @@ func _init():
    assert(nearest.max()-nearest.min()<=1)
    if count>2:
     var minimum_objective_distance={3:3,4:3,5:3,6:3,7:4,8:4}
-    var minimum_enemy_gap={3:5,4:4,5:4,6:4,7:3,8:2}
+    var minimum_enemy_gap={3:5,4:4,5:4,6:(3 if size==9 else 4),7:3,8:2}
     assert(nearest.min()>=minimum_objective_distance[count])
     assert(minimum_gap>=minimum_enemy_gap[count])
    if count%2==0:

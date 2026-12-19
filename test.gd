@@ -5,7 +5,7 @@ func _init():
   for mode in 3:
    var fs=[]
    for i in n:fs.append((i+mode)%9)
-   g.start(fs,8,mode,false)
+   g.start(fs,9,mode,false)
    for step in 1800:
     if g.s.end:break
     if g.s.pending:
