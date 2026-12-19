@@ -5,7 +5,7 @@ const MAPS = {
  3: {
   "dimensions": Vector2i(11, 10),
   "spawns": [
-   [Vector2i(4, 1), Vector2i(3, 1), Vector2i(5, 0), Vector2i(6, 0), Vector2i(2, 1), Vector2i(4, 0), Vector2i(3, 0), Vector2i(2, 0), Vector2i(5,1)],
+   [Vector2i(4, 1), Vector2i(3, 1), Vector2i(5, 0), Vector2i(6, 0), Vector2i(2, 1), Vector2i(4, 0), Vector2i(3, 0), Vector2i(2, 0), Vector2i(1,0)],
    [Vector2i(9, 6), Vector2i(9, 7), Vector2i(9, 8), Vector2i(10, 6), Vector2i(10, 8), Vector2i(10, 7), Vector2i(9, 9), Vector2i(10, 9), Vector2i(8,9)],
    [Vector2i(1, 7), Vector2i(1, 6), Vector2i(0, 7), Vector2i(1, 8), Vector2i(1, 9), Vector2i(0, 6), Vector2i(0, 8), Vector2i(0, 9), Vector2i(2,8)],
   ],
