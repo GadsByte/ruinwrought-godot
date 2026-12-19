@@ -8,6 +8,7 @@ func run():
  for n in range(2,9):
   app.count.select(n-2)
   app.update_seats(n-2)
+  app.deployment.button_pressed=false
   app.begin()
   var state=app.game.s
   assert(state.n==n)
@@ -18,9 +19,10 @@ func run():
    assert(v.y-r>=84 and v.y+r<=790)
    app.board.tile(p,v,r,"aaaaaa")
   assert(app.board.tiles.size()==state.w*state.height)
-  app.send("Select",state.units[0].p)
+  var first=state.turn
+  app.send("Select",state.units[first*6].p)
   app.finish()
-  assert(state.turn==1)
+  assert(state.turn!=first)
   app.menu()
   await process_frame
  print("All seven battlefield sizes fit the initial viewport")

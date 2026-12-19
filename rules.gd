@@ -14,8 +14,8 @@ const F=[
 "Company Guard|Gallows Arbalist|Field Surgeon|Iron Executioner|Huntsmaster|Pathfinder"]
 const D=[Vector2i.RIGHT,Vector2i.DOWN,Vector2i(-1,1),Vector2i.LEFT,Vector2i.UP,Vector2i(1,-1)]
 const HELP=[
-["Cleanse kills","Venom","Save adjacent ally automatically at 1 HP once","Arc hits three adjacent hexes","Armour +1","Grant cover"],
-["Evade after hit automatically","Marrow","Raise fallen Legionary at 3 HP","Push or pin on collision","Damage +1","Clear pin and grant +1 MP"],
+["Cleanse kills","Venom","Save adjacent ally by choice at 1 HP once","Arc hits three adjacent hexes","Armour +1","Grant cover"],
+["Evade after hit by choice","Marrow","Raise fallen Legionary at 3 HP","Push or pin on collision","Damage +1","Clear pin and grant +1 MP"],
 ["Paired knights gain +1","Divine","Group heal","Adjacent allies resist 1","Damage +2","Grant +1 attack"],
 ["Heal 2 on kill","Blood","Trade 2 HP to heal 4","Enraged +2 below 6 HP","Drain 2 on hit","Trade 2 HP to heal 4"],
 ["Slow on hit","Void","Swap with ally","Pull at range 2","Create hazard","Blink to empty hex"],
@@ -29,12 +29,42 @@ func hex(c,r): return Vector2i(c-floori(r/2.0),r)
 func dist(a,b):
  var v=a-b
  return maxi(maxi(abs(v.x),abs(v.y)),abs(v.x+v.y))
-func start(fs,size,mode,b):
+func start(fs,size,mode,b,config={}):
  var n=fs.size()
  var layout=Layout.layout(n)
  var w=layout.dimensions.x
  var height=layout.dimensions.y
  s={"units":[],"tiles":{},"round":1,"turn":0,"first":0,"sel":-1,"rev":0,"mode":mode,"n":n,"w":w,"height":height,"end":"","log":[],"passed":[],"hp":[],"fs":fs}
+ s.cap=int(config.get("cap",n+6+int(size==8)*2))
+ s.control=config.get("control",true)
+ s.seconds=config.get("seconds",30)
+ s.deploy=config.get("deploy",false)
+ s.placing=-1
+ s.locked=[]
+ s.army=size
+ s.pending={}
+ s.queue=[]
+ s.streak={}
+ s.holder={}
+ s.order=[]
+ if config.has("seed"):rng.seed=config.seed
+ var remaining=range(n)
+ while remaining.size()>0:
+  var tied=remaining.duplicate()
+  while tied.size()>1:
+   var high=0
+   var winners=[]
+   for seat in tied:
+    var die=rng.randi_range(1,6)
+    if die>high:
+     high=die
+     winners.clear()
+    if die==high:winners.append(seat)
+   tied=winners
+  s.order.append(tied[0])
+  remaining.erase(tied[0])
+ s.first=s.order[0]
+ s.turn=s.first
  for r in height:
   for c in w:
    s.tiles[hex(c,r)]={"terrain":"!" if Vector2i(c,r) in layout.hazards else "","owner":-1,"spent":false}
@@ -44,12 +74,14 @@ func start(fs,size,mode,b):
   s.tiles[hex(obj_pos.x,obj_pos.y)].owner=i
   s.hp.append(0)
   for j in size:
-   var k=[0,0,0,3,4,2,1,5][j]
+   var k=[0,0,0,3,4,2,0,5][j]
    if f==8 and k==0:k=1
    var h=[6,5,6,10,12,5][k]
    if f==5 and k in [0,3]:h+=1 if k==0 else 2
    if f==7 and k in [0,3]:h-=1
    var m=[3,3,2,2,3,3][k]
+   if f==5 and k in [0,3,4]:m-=1
+   if f==7 or (f==8 and k==2):m+=1
    var name=F[f].split("|")[k]
    var skill=HELP[f][k]
    if k==1:skill="Range 1–3 • firing locks movement. "+skill
@@ -83,20 +115,24 @@ func hit(u,d,raw=false):
    d=maxi(0,d-1)
    u.brace=false
   d+=u.mark
-  if (u.cover or s.tiles[u.p].owner>=0):d=ceili(d/2.0)
+  if u.cover or s.tiles[u.p].owner>=0:d=floori(d/2.0)+int(d%2==1 and rng.randi_range(1,4)>=3)
   d=maxi(0,d-u.arm-int(u.f==2 and not near(u,3).is_empty()))
  var a=near(u,2)
- if d>=u.h and u.f==0 and a and a.once and not a.pin and s.round>1:
+ if d>=u.h and u.f==0 and a and a.once and not a.pin and s.round>1 and ask(u.i,"Save "+u.name,[u.p],true)!=null:
   d=u.h-1
   a.once=false
  u.h=maxi(0,u.h-d)
  note(u.name+" −"+str(d))
- if !u.h:u.dead=true
+ if !u.h:
+  release_hold(u)
+  u.dead=true
+  u.bonus=0
 func shift(u,p):
+ release_hold(u)
  u.p=p
- if s.tiles[p].terrain=="!":hit(u,roll(2),true)
+ if s.tiles[p].terrain=="!":hit(u,rng.randi_range(1,4),true)
 func strike(u,t,v):
- var d=roll(v)+u.power+u.bonus
+ var d=roll(v)+u.power+u.bonus+int(v==4 and s.mode==2)*2
  u.bonus=0
  if u.f==2 and u.k==0 and near(u,0):d+=1
  if u.f==3 and u.k==3 and u.h<=5:d+=2
@@ -111,15 +147,22 @@ func strike(u,t,v):
  if u.k==3 and u.f==1 and t.f!=5:
   var p=t.p+(t.p-u.p)
   if s.tiles.has(p) and !at(p):shift(t,p)
-  else:t.pin=true
+  elif rng.randi_range(1,6)>=5:t.pin=true
  if (u.k==0 and u.f in [4,6]) or (u.k==1 and u.f==8) or (u.k==3 and u.f==7):t.slow=2 if u.k==3 else 1
  if t.h and t.f==1 and t.k==0 and t.react and !t.pin:
+  var options=[]
   for e in D:
    var p=t.p+e
-   if dist(p,u.p)>1 and s.tiles.has(p) and !at(p) and s.tiles[p].terrain=="":
-    shift(t,p)
-    t.react=false
-    break
+   if s.tiles.has(p) and !at(p):options.append(p)
+  var dest=ask(t.i,"Evade",options,true)
+  if dest!=null:
+   t.react=false
+   shift(t,dest)
+
+
+
+
+
  if t.f==8 and t.k==3 and dist(u.p,t.p)==1:hit(u,2)
 func cost(p):return 2 if s.tiles[p].owner>=0 or s.tiles[p].terrain=="~" else 1
 func legal(u,a,p):
@@ -134,6 +177,12 @@ func legal(u,a,p):
   if t:return false
   if d==1:return cost(p)<=u.mp
   return f==7 and u.k==0 and d==2 and u.mp>=cost(p)+1 and (p-u.p)/2 in D and (p-u.p)==((p-u.p)/2)*2 and !at(u.p+(p-u.p)/2).is_empty()
+ if a=="Arc":
+  if u.name!="Vitriol Projector" or !u.atk or d!=1:return false
+  for side in [0,1,5]:
+   var victim=at(u.p+D[(D.find(p-u.p)+side)%6])
+   if victim and victim.h and victim.i!=u.i:return true
+  return false
  if a=="Attack":
   if !u.atk or !enemy:return false
   if d==1:return true
@@ -154,7 +203,7 @@ func legal(u,a,p):
     2,6:return d==0
     4,7:return ally and d==1
     _:return ally and d==1 and t.h<t.max and (f!=3 or u.h>2)
-  3:return f in [4,6] and enemy and d==2 and (p-u.p)==((p-u.p)/2)*2 and !at(u.p+(p-u.p)/2)
+  3:return u.atk and f in [4,6] and enemy and d==2 and (p-u.p)==((p-u.p)/2)*2 and !at(u.p+(p-u.p)/2)
   4,5:
    if f==6 or (f==4 and u.k==4):return !t and d<=2 and s.tiles[p].owner<0 and !s.tiles[p].terrain
    if u.k==4:return d==0
@@ -186,7 +235,7 @@ func skill(u,t,p):
  elif f==6 or (u.k==4 and f==4):s.tiles[p].terrain="!" if f==4 else "~"
  elif u.k==4:
   for x in s.units:
-   if x.i==u.i and x!=u and dist(u.p,x.p)<=2:
+   if x.h and x.i==u.i and x!=u and dist(u.p,x.p)<=2:
     match f:
      0:x.arm=1
      3:x.drain=true
@@ -205,7 +254,7 @@ func skill(u,t,p):
    4,7:shift(u,p)
    5:t.arm=1
    8:t.mark=1
-func play(a,p):
+func resolve(a,p):
  if s.end or !s.tiles.has(p):return false
  var t=at(p)
  if a=="Delay" and s.sel<0 and !s.passed.has(s.turn):
@@ -217,11 +266,14 @@ func play(a,p):
   if counts[s.turn]>=counts.max():return false
   s.passed.append(s.turn)
   for j in s.n:
-   s.turn=(s.turn+1)%s.n
+   s.turn=next_seat(s.turn)
    if counts[s.turn]:break
  elif s.sel<0:
   if a!="Select" or !t or !t.h or t.done or t.i!=s.turn:return false
   s.sel=s.units.find(t)
+  if s.turn in s.queue and !t.pin:
+   s.queue.erase(s.turn)
+   t.bonus=rng.randi_range(1,4)
   t.brace=false
   t.mp=maxi(0,t.m+t.speed-t.slow)
   t.slow=0
@@ -239,10 +291,10 @@ func play(a,p):
     u.mp-=cost(p)+dist(p,u.p)-1
     u.steps+=1
     shift(u,p)
-   "Attack":
+   "Attack","Arc":
     u.atk=false
     if u.k==1 and dist(p,u.p)>1:u.mp=0
-    if u.name=="Vitriol Projector":
+    if a=="Arc":
      var i=D.find(p-u.p)
      var targets=[t,at(u.p+D[(i+1)%6]),at(u.p+D[(i+5)%6])]
      for x in targets:
@@ -250,22 +302,23 @@ func play(a,p):
     else:strike(u,t,[3,2,2,5,5,2][u.k])
    "Heal":
     u.act=false
-    t.h=mini(t.max,t.h+3)
+    t.h=mini(t.max,t.h+rng.randi_range(1,4))
    "Skill":
     u.act=false
+    if u.k==3:u.atk=false
     skill(u,t,p)
    "Claim":
     s.tiles[p].spent=true
-    u.h=mini(u.max,u.h+3)
-    u.bonus=2
+    reward(u)
+
   if victory(false):s.sel=-1
   elif a in ["End","Claim"] or !u.h or !available(u):finish(u)
  s.rev+=1
  return true
 func available(u):
- if legal(u,"Claim",u.p) or legal(u,"Heal",u.p) or legal(u,"Skill",u.p):return true
+ if legal(u,"Brace",u.p) or legal(u,"Claim",u.p) or legal(u,"Heal",u.p) or legal(u,"Skill",u.p):return true
  for e in D:
-  if legal(u,"Move",u.p+e) or legal(u,"Move",u.p+e*2):return true
+  if legal(u,"Arc",u.p+e) or legal(u,"Move",u.p+e) or legal(u,"Move",u.p+e*2):return true
  for x in s.units:
   if legal(u,"Attack",x.p) or legal(u,"Heal",x.p) or legal(u,"Skill",x.p):return true
  if u.act and u.k in [4,5] and u.f in [4,6,7]:
@@ -278,22 +331,33 @@ func victory(limit):
   if u.h:scores[u.i]=scores.get(u.i,0)+u.h
  if scores.size()>1 and !limit:return false
  var best=-1.0
+ var survivors=-1
  s.end="Draw"
  for i in scores:
   var score=float(scores[i])/s.hp[i]
-  if score>best:
+  var alive=0
+  for x in s.units:
+   if x.i==i and x.h:alive+=1
+  if score>best or (score==best and alive>survivors):
+   survivors=alive
    s.end="Player %d wins"%(i+1)
    best=score
-  elif score==best:s.end="Draw"
+  elif score==best and alive==survivors:s.end="Draw"
  return true
 func finish(u):
+ if u.h and s.tiles[u.p].terrain=="!":hit(u,rng.randi_range(1,4),true)
  u.done=true
+ if victory(false):
+  s.sel=-1
+  return
+ advance()
+func advance():
  s.sel=-1
  for j in s.n:
-  s.turn=(s.turn+1)%s.n
+  s.turn=next_seat(s.turn)
   for x in s.units:
    if x.h and !x.done and x.i==s.turn:return
- if victory(s.round>=8):return
+ if checkpoint() or victory(s.cap>0 and s.round>=s.cap):return
  s.round+=1
  s.passed.clear()
  for x in s.units:
@@ -310,8 +374,156 @@ func finish(u):
   x.speed=0
   x.drain=false
  for j in s.n:
-  s.first=(s.first+1)%s.n
+  s.first=next_seat(s.first)
   for x in s.units:
    if x.h and x.i==s.first:
     s.turn=s.first
     return
+
+func next_seat(i):
+ return s.order[(s.order.find(i)+1)%s.n]
+
+func release_hold(u):
+ if s.holder.get(u.i,-1)==s.units.find(u):
+  s.streak[u.i]=0
+  s.holder.erase(u.i)
+
+func checkpoint():
+ if !s.control:return false
+ var qualified=[]
+ for u in s.units:
+  if u.h and s.tiles[u.p].owner==u.i:
+   var id=s.units.find(u)
+   s.streak[u.i]=s.streak.get(u.i,0)+1 if s.holder.get(u.i,-1)==id else 1
+   s.holder[u.i]=id
+   if s.streak[u.i]>=3:qualified.append(u.i)
+ if qualified.size()>1:
+  s.control=false
+  note("Objectives secured - Destroy the enemy")
+ elif qualified.size()==1:
+  s.end="P%d wins by control"%(qualified[0]+1)
+  return true
+ return false
+
+func reward(u):
+ var die=rng.randi_range(1,6)
+ note("Objective rolled "+str(die))
+ var wounded=[]
+ var allies=[]
+ for x in s.units:
+  if x.i==u.i and x.h:
+   allies.append(x.p)
+   if x.h<x.max and (die>=5 or dist(x.p,u.p)==1):wounded.append(x.p)
+ if die<=2 or die>=5:
+  var target=ask(u.i,"Heal",wounded,false)
+  if target!=null:
+   var patient=at(target)
+   patient.h=patient.max if die>=5 else mini(patient.max,patient.h+rng.randi_range(1,6))
+  elif wounded.is_empty():note("No eligible patient")
+ if die>=5:
+  var recipient=ask(u.i,"Grant attack bonus",allies,false)
+  if recipient!=null:
+   var chosen=at(recipient)
+   chosen.bonus=rng.randi_range(1,4)
+ elif die>=3:s.queue.append(u.i)
+
+# Replay the interrupted command privately with identical RNG and prior choices.
+# Publish only the prompt or the final, fully resolved state.
+var answers=[]
+var prompt={}
+var interrupted=[]
+func ask(seat,title,options,optional):
+ if options.is_empty() or prompt:return null
+ if answers:return answers.pop_front()
+ prompt={"seat":seat,"title":title,"options":options,"optional":optional}
+ return null
+
+func formation(a,p):
+ var seat=actor()
+ var base=seat*s.army
+ var zone=Layout.layout(s.n).spawns[seat]
+ if a=="Lock":
+  s.locked.append(seat)
+  s.deploy=s.locked.size()<s.n
+  s.placing=-1
+ elif a in ["Line","Guard","Flank"]:
+  var indices=range(s.army)
+  if a=="Guard":
+   indices[0]=3
+   indices[3]=0
+  elif a=="Flank":
+   indices[2]=4
+   indices[4]=2
+  for j in s.army:
+   var cell=zone[indices[j]]
+   s.units[base+j].p=hex(cell.x,cell.y)
+  s.placing=-1
+ elif a=="Place":
+  var other=at(p)
+  if s.placing<0:
+   if !other or other.i!=seat:return false
+   s.placing=s.units.find(other)
+  else:
+   if Vector2i(p.x+floori(p.y/2.0),p.y) not in zone:return false
+   var unit=s.units[s.placing]
+   if other:other.p=unit.p
+   unit.p=p
+   s.placing=-1
+ else:return false
+ s.rev+=1
+ return true
+
+func actor():
+ if s.deploy:return s.locked.size()
+ return s.turn if !s.pending else s.pending.seat
+
+func play(a,p):
+ if s.end:return false
+ if s.deploy:return formation(a,p)
+ if s.pending:
+  if a=="Choose" and p in s.pending.options:interrupted[2].append(p)
+  elif a=="Decline" and s.pending.optional:interrupted[2].append(null)
+  else:return false
+  a=interrupted[0]
+  p=interrupted[1]
+ else:interrupted=[a,p,[]]
+ answers=interrupted[2].duplicate()
+ prompt={}
+ var before=s.duplicate(true)
+ var random_state=rng.state
+ s.pending={}
+ if !resolve(a,p):
+  s=before
+  rng.state=random_state
+  return false
+ if prompt:
+  s=before
+  rng.state=random_state
+  s.pending=prompt
+  s.rev+=1
+ return true
+
+func concede(seat):
+ if s.end or s.deploy:return false
+ var found=false
+ for u in s.units:
+  if u.i==seat and u.h:
+   release_hold(u)
+   u.h=0
+   u.dead=false
+   found=true
+ if !found:return false
+ s.rev+=1
+ note("P%d conceded"%(seat+1))
+ if victory(false):
+  s.pending={}
+  s.sel=-1
+ elif s.turn==seat:
+  s.pending={}
+  advance()
+ elif s.pending:
+  # Revalidate the suspended action after removal of a participant.
+  var cmd=interrupted
+  s.pending={}
+  play(cmd[0],cmd[1])
+ return true

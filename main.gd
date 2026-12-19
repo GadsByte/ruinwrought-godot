@@ -2,6 +2,13 @@ extends Node2D
 var board=preload("res://board.gd").new()
 var game=preload("res://rules.gd").new()
 var seats=[1]
+var deployment
+var control
+var limit
+var seconds
+var timer=0.0
+var prompt_rev=-1
+var concede_button
 var net=0
 var me=0
 var count
@@ -68,10 +75,29 @@ func menu(msg=""):
  label("THE WORLD ENDED.    THE WAR DID NOT.",94,140,900,40)
  label("SKIRMISH    /    HOST OPTIONS",94,234,500,32)
  count=opt(["2 players","3 players","4 players","5 players","6 players","7 players","8 players"],94,282)
- size=opt(["8 units • expanded","6 units • classic"],94,338)
- mode=opt(["Fixed damage","Bounded  ±1","Classic dice"],94,394)
+ size=opt(["6 units • Standard","8 units • Expanded"],94,338)
+ mode=opt(["Fixed damage","Bounded  ±1","Classic dice"],94,394,2)
  breaker=CheckBox.new()
- breaker.text="Crucible Breaker replaces Projector"
+ breaker.text="Experimental Breaker"
+ deployment=CheckBox.new()
+ deployment.text="Choose formations"
+ deployment.button_pressed=true
+ ui(deployment,94,565,350,40)
+ control=CheckBox.new()
+ control.text="Objective Victory"
+ control.button_pressed=true
+ ui(control,530,618,250,32)
+ label("Rounds (0 off)",810,612,160,32,16)
+ limit=SpinBox.new()
+ limit.max_value=999
+ ui(limit,960,610,105,36)
+ label("Reaction sec",1080,612,140,32,16)
+ seconds=SpinBox.new()
+ seconds.min_value=1
+ seconds.max_value=600
+ seconds.value=30
+ ui(seconds,1210,610,95,36)
+ size.item_selected.connect(func(_i):update_seats(count.selected))
  ui(breaker,94,456,370,40)
  picks=[]
  for i in 8:
@@ -82,15 +108,16 @@ func menu(msg=""):
  map_info=label("",94,510,400,40,17)
  count.item_selected.connect(update_seats)
  update_seats(0)
- btn("Local hotseat",94,650,245,begin)
- btn("Host online",358,650,245,host)
+ btn("Local hotseat",94,680,245,begin)
+ btn("Host online",358,680,245,host)
  address=LineEdit.new()
  address.text="127.0.0.1"
- ui(address,710,650,300,46)
- btn("Join by IP",1026,650,245,join)
+ ui(address,710,680,300,46)
+ btn("Join by IP",1026,680,245,join)
  info=label(msg,94,730,1250,60,21)
  label("ENet   /   UDP 24568      •      Host sets all armies. Match starts when every seat connects.",94,812,1280,38)
 func update_seats(n):
+ limit.value=8+n+size.selected*2
  for i in 8:picks[i].disabled=i>=n+2
  var dimensions=game.Layout.dimensions(n+2)
  map_info.text="%d × %d hexes  •  %d tiles"%[dimensions.x,dimensions.y,dimensions.x*dimensions.y]
@@ -125,7 +152,8 @@ func connected(id):
 func begin():
  var fs=[]
  for i in count.selected+2:fs.append(picks[i].selected)
- game.start(fs,8 if size.selected==0 else 6,mode.selected,breaker.button_pressed)
+ game.start(fs,6 if size.selected==0 else 8,mode.selected,breaker.button_pressed,{"deploy":deployment.button_pressed and "--probe" not in OS.get_cmdline_user_args(),"control":control.button_pressed,"cap":int(limit.value),"seconds":int(seconds.value)})
+ prompt_rev=-1
  hud()
  sync()
 func hud():
@@ -133,6 +161,10 @@ func hud():
  zoom=1
  pan=Vector2.ZERO
  action="Move"
+ for j in 4:
+  var choice=["Line","Guard","Flank","Lock"][j]
+  var button=btn(choice,42+j*180,808,165,send.bind(choice,Vector2i.ZERO))
+  button.set_meta("deploy",true)
  for i in 5:
   var a=["Move","Attack","Heal","Skill","Claim"][i]
   btn(a,45+i*139,808,128,choose.bind(a))
@@ -140,7 +172,16 @@ func hud():
  btn("Centre",970,808,130,centre)
  btn("Brace",1120,575,129,brace)
  btn("Delay",1260,575,130,delay)
- btn("Leave match",1190,808,193,menu)
+ btn("Leave",1240,808,145,menu)
+ btn("Arc",1110,808,120,choose.bind("Arc"))
+ btn("Decline",1120,628,125,func():send("Decline",Vector2i.ZERO))
+ concede_button=btn("Concede",1260,628,130,confirm_concede)
+func confirm_concede():
+ if concede_button.text!="Confirm":
+  concede_button.text="Confirm"
+  return
+ concede_button.text="Concede"
+ send("Concede",Vector2i.ZERO)
 func brace():
  if game.s.sel>=0:send("Brace",game.s.units[game.s.sel].p)
 func delay():
@@ -167,11 +208,19 @@ func receive(state,id):
  queue_redraw()
 @rpc("any_peer","call_remote","reliable")
 func request(a:String,p:Vector2i,rev:int):
- if net==1 and game.s and rev==game.s.rev and multiplayer.get_remote_sender_id()==seats[game.s.turn]:
+ if net==1 and game.s and rev==game.s.rev:
+  var seat=seats.find(multiplayer.get_remote_sender_id())
+  if seat<0:return
+  if a=="Concede":
+   if game.concede(seat):sync()
+   return
+  if seat!=game.actor():return
   if game.play(a,p):sync()
 func send(a,p):
- if net and me!=game.s.turn:return
+ if net and me!=game.actor() and a!="Concede":return
  if net==2:request.rpc_id(1,a,p,game.s.rev)
+ elif a=="Concede":
+  if game.concede(me if net else game.actor()):sync()
  elif game.play(a,p):
   action="Move"
   sync()
@@ -200,7 +249,7 @@ func _unhandled_input(e):
   queue_redraw()
  if e is InputEventMouseButton and e.pressed:
   if not Rect2(0,84,1100,706).has_point(e.position):return
-  if e.button_index==1:send("Select" if game.s.sel<0 else action,hover)
+  if e.button_index==1:send("Place" if game.s.deploy else ("Choose" if game.s.pending else ("Select" if game.s.sel<0 else action)),hover)
   elif e.button_index in [4,5]:zoom=clampf(zoom*(1.12 if e.button_index==4 else 0.89),0.7,4)
   queue_redraw()
 func ink(t,x,y,sz=18,col="e3e7dc"):
@@ -208,6 +257,8 @@ func ink(t,x,y,sz=18,col="e3e7dc"):
 func _draw():
  var s=game.s
  if !s:return
+ for child in panel.get_children():
+  if child is Button and child.text!="Leave":child.visible=child.has_meta("deploy")==s.deploy
  var u=s.units[s.sel] if s.sel>=0 else {}
  var r=radius()
  for p in s.tiles:
@@ -218,7 +269,12 @@ func _draw():
   var c="374648" if (p.x+p.y)%2 else "304044"
   if tile.terrain:c="854935" if tile.terrain=="!" else "665571"
   if tile.owner>=0:c="806839"
-  if u and game.legal(u,action,p):c="487d69" if action=="Move" else "9e5548"
+  if s.deploy:
+   if Vector2i(p.x+floori(p.y/2.0),p.y) in game.Layout.layout(s.n).spawns[game.actor()]:c="487d69"
+   if s.placing>=0 and s.units[s.placing].p==p:c="c68a45"
+  elif s.pending:
+   if p in s.pending.options:c="487d69"
+  elif u and game.legal(u,action,p):c="487d69" if action=="Move" else "9e5548"
   board.tile(p,v,r,c)
   if p==hover or (u and u.p==p):
    poly.append(poly[0])
@@ -228,7 +284,8 @@ func _draw():
    if tile.spent:objective_color=objective_color.darkened(0.5)
    draw_arc(v,r*0.67,0,TAU,24,objective_color,2.0,true)
    var objective_size=clampi(int(r*.32),10,20)
-   ink("P%d"%(tile.owner+1),v.x-r*.26,v.y-r*.48,objective_size)
+   var progress=" "+str(s.streak.get(tile.owner,0))+"/3" if s.control else ""
+   ink("P%d"%(tile.owner+1)+progress,v.x-r*.5,v.y-r*.48,objective_size)
    if tile.spent:draw_line(v+Vector2(-0.26,0.22)*r,v+Vector2(0.26,-0.22)*r,objective_color,2.0)
   if tile.terrain:ink(tile.terrain,v.x-5,v.y+6)
  for x in s.units:
@@ -246,8 +303,12 @@ func _draw():
  draw_rect(Rect2(0,790,1440,110),Color("10191c"))
  draw_rect(Rect2(1100,84,340,706),Color("1c292d"))
  ink("R U I N W R O U G H T",42,51,23,"e1c58d")
- ink("ROUND %d / 8"%s.round,398,51,21)
- ink(s.end if s.end else "P%d   %s"%[s.turn+1,game.N[s.fs[s.turn]]],640,51,24,colors[s.turn])
+ ink("R %d / %s"%[s.round,str(s.cap) if s.cap else "∞"],398,51,21)
+ if s.deploy:
+  ink("P%d • Pick preset or click unit then green tile • Lock"%(game.actor()+1),530,51,18)
+ elif s.pending:
+  ink("P%d • %s • click green hex%s"%[game.actor()+1,s.pending.title,("  %ds"%ceili(timer)) if net and s.pending.optional else ""],545,51,18,colors[game.actor()])
+ else:ink(s.end if s.end else "P%d   %s"%[s.turn+1,game.N[s.fs[s.turn]]],600,51,22,colors[s.turn])
  ink("Hotseat" if !net else "You • P%d"%(me+1),1200,51)
  ink("Choose a ready unit" if !u else action+"   /   "+u.name,1120,130,18,"e1c58d")
  var x=game.at(hover)
@@ -266,13 +327,20 @@ func _draw():
  if x:
   var base=[3,2,2,5,5,2][x.k]
   var value=[str(base),str(base-1)+"–"+str(base+1),"2d6" if base==5 else ("1d6" if base==3 else "1d4")][s.mode]
-  if x.name=="Vitriol Projector":value=["4 / 2","3–5 / 1–3","1d6 / 1d4"][s.mode]
-  ink("Base damage  "+value+("   •   Braced" if x.get("brace",false) else ""),1120,660,17)
- ink("G Infantry    R Ranger    M Medic",1120,700,16)
- ink("H Heavy    C Captain    S Specialist",1120,730,16)
+   if x.name=="Vitriol Projector" and action=="Arc":value=["4 / 2","3–5 / 1–3","1d6+2 / 1d4"][s.mode]
+  ink("Base damage  "+value+("   •   Braced" if x.get("brace",false) else ""),1120,692,15)
+ ink("G Infantry    R Ranger    M Medic",1120,716,16)
+ ink("H Heavy    C Captain    S Specialist",1120,740,16)
  ink("Wheel zoom   /   Right-drag pan",1120,766,16)
 
 func _process(_delta):
+ if net and game.s and game.s.pending and game.s.pending.optional:
+  if prompt_rev!=game.s.rev:
+   prompt_rev=game.s.rev
+   timer=game.s.seconds
+  timer=maxf(0,timer-_delta)
+  queue_redraw()
+  if net==1 and timer<=0 and game.play("Decline",Vector2i.ZERO):sync()
  if "--probe" not in OS.get_cmdline_user_args() or !game.s:return
  var s=game.s
  if s.rev>=4:

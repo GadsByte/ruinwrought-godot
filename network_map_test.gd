@@ -16,6 +16,7 @@ func run():
  if is_host:
   app.count.select(players-2)
   app.update_seats(players-2)
+  app.deployment.button_pressed=false
   app.host()
  else:app.join()
 func _process(_dt):

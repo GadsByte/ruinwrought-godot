@@ -8,7 +8,9 @@ func _init():
    g.start(fs,8,mode,false)
    for step in 1800:
     if g.s.end:break
-    if g.s.sel<0:
+    if g.s.pending:
+     assert(g.play("Choose",g.s.pending.options[0]))
+    elif g.s.sel<0:
      for x in g.s.units:
       if x.i==g.s.turn and x.h and !x.done:
        assert(g.play("Select",x.p))
