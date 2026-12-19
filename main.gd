@@ -327,7 +327,7 @@ func _draw():
  if x:
   var base=[3,2,2,5,5,2][x.k]
   var value=[str(base),str(base-1)+"–"+str(base+1),"2d6" if base==5 else ("1d6" if base==3 else "1d4")][s.mode]
-   if x.name=="Vitriol Projector" and action=="Arc":value=["4 / 2","3–5 / 1–3","1d6+2 / 1d4"][s.mode]
+  if x.name=="Vitriol Projector" and action=="Arc":value=["4 / 2","3–5 / 1–3","1d6+2 / 1d4"][s.mode]
   ink("Base damage  "+value+("   •   Braced" if x.get("brace",false) else ""),1120,692,15)
  ink("G Infantry    R Ranger    M Medic",1120,716,16)
  ink("H Heavy    C Captain    S Specialist",1120,740,16)
