@@ -113,22 +113,7 @@ func menu(msg=""):
  btn("Quit",94,612,370,func():get_tree().quit())
  screens.title=panel.get_children().slice(start)
  start=panel.get_child_count()
- label("B O S S   H U N T S     /     S O L O",94,68,900,44,21).modulate=Color("e1c58d")
- label("The Entombed Titan",94,122,1100,80,48)
- label("Destroy the Titan before your last unit falls.",94,214,1100,44,24)
- label("YOUR WARBAND",94,310,440,42).modulate=Color("83dbc1")
- hunt_faction=opt(game.N,94,372,hunt_index)
- hunt_faction.size.x=395
- hunt_size=opt(["Standard   /   6 units   /   60 boss HP","Expanded   /   9 units   /   90 boss HP"],94,436,hunt_format)
- hunt_size.size.x=395
- hunt_level=opt(["Easy   /   Show attack and tiles","Medium   /   Attack name only","Hard   /   No advance warning"],94,500,hunt_difficulty)
- hunt_level.size.x=395
- label("Offline   •   Classic dice   •   6 rounds",94,561,480,44,17)
- label("ATTACKS   /   END OF ROUND",584,310,700,42).modulate=Color("e1c58d")
- label("Earthshatter   •   1d6 on the ring around its body\nCleave   •   2d6 along three rays\nFalling Ruin   •   1d6 on four hexes",584,368,764,130,21)
- label("Easy shows numbered danger hexes. Medium and Hard add\nimmediate shockwaves when the Titan falls to 66% and 33%.\nThey deal 2d6 within one and then two hexes of its body.\nAttack any bronze hex. All seven share one health pool.",584,522,790,146,19)
- label("For six rounds the Titan gathers its strength. Slay it by the end of round 6 or Worldbreaker destroys your entire army.",94,624,1260,46,18).modulate=Color("efce94")
- btn("Deploy warband",962,770,365,start_hunt)
+ build_hunt_menu()
  screens.hunts=panel.get_children().slice(start)
  start=panel.get_child_count()
  label("Online Play",94,84,900,75,46)
@@ -444,6 +429,62 @@ func finish():
  send("End",Vector2i.ZERO)
 func sync():
  network.sync()
+var hunt_notes
+var hunt_layout
+func hunt_copy(parent,copy,sz,tint="e3e7dc"):
+ var line=Label.new()
+ line.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+ line.add_theme_font_size_override("font_size",sz)
+ line.modulate=Color(tint)
+ line.text=copy
+ parent.add_child(line)
+ return line
+
+func hunt_picker(parent,items,index):
+ var picker=OptionButton.new()
+ for item in items:picker.add_item(item)
+ picker.select(index)
+ picker.custom_minimum_size.y=46
+ parent.add_child(picker)
+ return picker
+
+func show_hunt_rules(index):
+ var warnings="Only the attack name is shown." if index==2 else "Numbered hexes show where attacks land and in what order."
+ var response="No shockwaves on Easy." if index==0 else "At 66% HP the Titan immediately deals 2d6 within one hex of its body. At 33% it strikes within two hexes."
+ hunt_notes.text=warnings+" "+response
+
+func build_hunt_menu():
+ hunt_layout=VBoxContainer.new()
+ ui(hunt_layout,94,62,1233,610)
+ hunt_layout.add_theme_constant_override("separation",19)
+ hunt_copy(hunt_layout,"B O S S   H U N T S     /     S O L O",20,"e1c58d")
+ hunt_copy(hunt_layout,"The Entombed Titan",46)
+ hunt_copy(hunt_layout,"Slay the Titan by the end of round 6 or Worldbreaker destroys your army.",22,"efce94")
+ var row=HBoxContainer.new()
+ row.add_theme_constant_override("separation",74)
+ hunt_layout.add_child(row)
+ var left=VBoxContainer.new()
+ left.custom_minimum_size.x=430
+ left.add_theme_constant_override("separation",18)
+ row.add_child(left)
+ hunt_copy(left,"YOUR WARBAND",19,"83dbc1")
+ hunt_faction=hunt_picker(left,game.N,hunt_index)
+ hunt_size=hunt_picker(left,["Standard   /   6 units   /   60 boss HP","Expanded   /   9 units   /   90 boss HP"],hunt_format)
+ hunt_level=hunt_picker(left,["Easy   /   Full warnings","Medium   /   Full warnings + shockwaves","Hard   /   Name only + shockwaves"],hunt_difficulty)
+ hunt_copy(left,"Offline   •   Classic dice   •   6 rounds",17)
+ var right=VBoxContainer.new()
+ right.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+ right.add_theme_constant_override("separation",14)
+ row.add_child(right)
+ hunt_copy(right,"END OF ROUND",19,"e1c58d")
+ hunt_copy(right,"Earthshatter   •   1d6 on the ring around the Titan\nCleave   •   2d6 along three rays\nFalling Ruin   •   1d6 on four hexes",20)
+ hunt_copy(right,"Attack any bronze hex. All seven share one health pool.",18)
+ hunt_copy(right,"WARNINGS AND REACTIONS",18,"e1c58d")
+ hunt_notes=hunt_copy(right,"",18)
+ hunt_level.item_selected.connect(show_hunt_rules)
+ show_hunt_rules(hunt_difficulty)
+ btn("Deploy warband",962,770,365,start_hunt)
+
 var hunt_faction
 var hunt_size
 var hunt_index=0

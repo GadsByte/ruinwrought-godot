@@ -77,11 +77,9 @@ static func warn(g,forced=0):
    var pool=occupied if occupied else free
    s.impact.append(pool.pop_at(g.rng.randi_range(0,pool.size()-1)))
  # Only public cells go to the renderer and hover inspector.
- s.danger=s.impact.duplicate() if s.difficulty==0 else []
- s.warning=""
- if s.difficulty==0:s.warning="%s • %dd6"%[s.pattern,s.dice]
- elif s.difficulty==1:s.warning=s.pattern
- if s.warning:g.note("Warning • "+s.warning)
+ s.danger=s.impact.duplicate() if s.difficulty<2 else []
+ s.warning=("%s • %dd6"%[s.pattern,s.dice]) if s.difficulty<2 else s.pattern
+ g.note("Warning • "+s.warning)
 
 static func resolve(g):
  var s=g.s

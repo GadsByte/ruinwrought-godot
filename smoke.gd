@@ -216,6 +216,15 @@ func run():
  assert(match_game.s.log.size()==300 and match_game.s.log[0].ends_with("304"))
  app.menu()
  app.navigate("hunts")
+ for choice in 3:
+  app.hunt_level.select(choice)
+  app.hunt_level.item_selected.emit(choice)
+  await process_frame
+  await process_frame
+  assert(app.hunt_layout.get_rect().end.y<app.back_button.position.y)
+  assert(app.hunt_layout.get_rect().end.x<=1340)
+  assert(app.hunt_notes.get_line_count()>0)
+ app.hunt_level.select(0)
  app.start_hunt()
  var g=app.game
  for faction in 9:
@@ -282,7 +291,7 @@ func run():
  app.start_hunt()
  app.send("Lock",Vector2i.ZERO)
  await process_frame
- assert(app.game.s.difficulty==2 and app.game.s.warning=="")
+ assert(app.game.s.difficulty==2 and app.game.s.warning==app.game.s.pattern)
  app.rematch()
  assert(app.game.s.difficulty==2 and app.game.s.waves==0)
  print("Titan difficulty and shockwave checks passed")
@@ -343,9 +352,10 @@ func check_shockwaves(level,army):
  for die in [1,3,5]:
   g.Titan.warn(g,die)
   assert(s.impact.size()=={1:12,3:6,5:4}[die])
-  assert((level==0 and s.danger==s.impact) or (level!=0 and s.danger.is_empty()))
-  if level==1:assert(s.warning==s.pattern)
-  if level==2:assert(!s.warning and !s.log)
+  if level<2:
+   assert(s.danger==s.impact and s.warning=="%s • %dd6"%[s.pattern,s.dice])
+  else:
+   assert(s.danger.is_empty() and s.warning==s.pattern and s.log[0].ends_with(s.pattern))
  var attacker=s.units[3]
  var mid=s.units[1]
  var far=s.units[2]
