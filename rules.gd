@@ -35,6 +35,7 @@ func start(fs,size,mode,b,config={}):
  var w=layout.dimensions.x
  var height=layout.dimensions.y
  s={"units":[],"tiles":{},"round":1,"turn":0,"first":0,"sel":-1,"rev":0,"mode":mode,"n":n,"w":w,"height":height,"end":"","log":[],"passed":[],"hp":[],"fs":fs}
+ s.practice=false
  s.preview=false
  s.cap=int(config.get("cap",n+6+int(size==9)*2))
  s.control=config.get("control",true)
@@ -138,6 +139,10 @@ func shift(u,p):
  release_hold(u)
  u.p=p
  if s.tiles[p].terrain=="!":hit(u,rng.randi_range(1,4),true)
+const ATTACK_BASE=[3,2,2,5,5,2]
+func dice_profile(k):
+ var value=ATTACK_BASE[k]
+ return "2d6" if value>=5 else ("1d4" if value==2 else "1d6")
 func strike(u,t,v):
  var d=roll(v)+u.power+u.bonus+int(v==4 and s.mode==2)*2
  u.bonus=0
@@ -156,6 +161,9 @@ func strike(u,t,v):
   if s.tiles.has(p) and !at(p):shift(t,p)
   elif rng.randi_range(1,6)>=5:t.pin=true
  if (u.k==0 and u.f in [4,6]) or (u.k==1 and u.f==8) or (u.k==3 and u.f==7):t.slow=2 if u.k==3 else 1
+ evade(t)
+ if t.f==8 and t.k==3 and dist(u.p,t.p)==1:hit(u,2)
+func evade(t):
  if t.h and t.f==1 and t.k==0 and t.react and !t.pin:
   var options=[]
   for e in D:
@@ -165,12 +173,6 @@ func strike(u,t,v):
   if dest!=null:
    t.react=false
    shift(t,dest)
-
-
-
-
-
- if t.f==8 and t.k==3 and dist(u.p,t.p)==1:hit(u,2)
 func cost(p):return 2 if s.tiles[p].owner>=0 or s.tiles[p].terrain=="~" else 1
 func movement_left(u):
  if s.preview and s.sel>=0 and s.units[s.sel]==u:
@@ -279,6 +281,17 @@ func skill(u,t,p):
 func resolve(a,p):
  if s.end or !s.tiles.has(p):return false
  var t=at(p)
+ if s.practice and a=="Delay":return false
+ if s.practice and a=="Example":
+  if s.sel>=0 or s.example_used:return false
+  s.example_used=true
+  var ally=s.units[0]
+  if ally.f==0:hit(ally,ally.h)
+  else:
+   hit(ally,1)
+   evade(ally)
+  s.rev+=1
+  return true
  if a=="Delay" and s.sel<0 and !s.passed.has(s.turn):
   var counts=[]
   counts.resize(s.n)
@@ -319,7 +332,7 @@ func resolve(a,p):
      var targets=[t,at(u.p+D[(i+1)%6]),at(u.p+D[(i+5)%6])]
      for x in targets:
       if x and x.h and x.i!=u.i:strike(u,x,4 if x==t else 2)
-    else:strike(u,t,[3,2,2,5,5,2][u.k])
+    else:strike(u,t,ATTACK_BASE[u.k])
    "Heal":
     u.act=false
     t.h=mini(t.max,t.h+rng.randi_range(1,4))
@@ -346,6 +359,7 @@ func available(u):
    if legal(u,"Skill",p):return true
  return false
 func victory(limit):
+ if s.practice:return false
  var scores={}
  for u in s.units:
   if u.h:scores[u.i]=scores.get(u.i,0)+u.h
@@ -402,6 +416,7 @@ func advance():
     return
 
 func next_seat(i):
+ if s.practice:return 0
  return s.order[(s.order.find(i)+1)%s.n]
 
 func release_hold(u):
@@ -454,6 +469,7 @@ var answers=[]
 var prompt={}
 var interrupted=[]
 func ask(seat,title,options,optional):
+ if s.practice and seat!=0:return null
  if options.is_empty() or prompt:return null
  if answers:return answers.pop_front()
  prompt={"seat":seat,"title":title,"options":options,"optional":optional}
@@ -571,6 +587,7 @@ func play(a,p):
  return true
 
 func concede(seat):
+ if s.practice:return false
  if s.end or s.deploy:return false
  var found=false
  for u in s.units:
@@ -594,3 +611,30 @@ func concede(seat):
   s.pending={}
   play(cmd[0],cmd[1])
  return true
+
+func start_practice(faction):
+ assert(faction in [0,1])
+ start([faction,1-faction],9,2,false,{"cap":0,"control":false,"seed":724})
+ s.practice=true
+ s.example_used=false
+ s.turn=0
+ s.first=0
+ s.order=[0,1]
+ s.round=4
+ # Offset positions. The heavy can push east onto the hazard or sweep the arc.
+ var positions=[Vector2i(2,3),Vector2i(3,2),Vector2i(2,5),Vector2i(5,3),Vector2i(4,2),Vector2i(2,2),Vector2i(3,5),Vector2i(3,3),Vector2i(5,1),
+  Vector2i(6,2),Vector2i(6,4),Vector2i(2,4),Vector2i(6,3),Vector2i(5,5),Vector2i(7,5),Vector2i(3,4),Vector2i(6,6),Vector2i(1,5)]
+ for i in positions.size():
+  var p=positions[i]
+  s.units[i].p=hex(p.x,p.y)
+ s.units[0].h=4
+ s.units[11].h=1
+ if faction==1:
+  s.units[6].h=0
+  s.units[6].dead=true
+  s.units[1].pin=true
+  note("Gravebinder: revive the †")
+  note("Herald: clear the pin")
+ else:
+  note("Alchemist: heal the Warder")
+  note("Projector: aim Arc east")

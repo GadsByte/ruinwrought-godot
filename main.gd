@@ -86,9 +86,10 @@ func menu(msg=""):
  label("THE WORLD ENDED.    THE WAR DID NOT.",94,140,900,40)
  btn("Local Play",94,284,370,func():navigate("local"))
  btn("Online Play",94,346,370,func():navigate("online"))
- btn("Settings",94,454,370,func():navigate("settings"))
- btn("How to Play",94,516,370,func():navigate("help"))
- btn("Quit",94,578,370,func():get_tree().quit())
+ btn("Factions",94,408,370,open_guide)
+ btn("Settings",94,488,370,func():navigate("settings"))
+ btn("How to Play",94,550,370,func():navigate("help"))
+ btn("Quit",94,612,370,func():get_tree().quit())
  screens.title=panel.get_children().slice(start)
  start=panel.get_child_count()
  label("Online Play",94,84,900,75,46)
@@ -209,6 +210,9 @@ func navigate(page):
    c.grab_focus()
    break
 func go_back():
+ if screen=="guide":
+  menu()
+  return
  if net:
   retry_connection("")
   return
@@ -279,11 +283,16 @@ func hud():
  btn("End activation",755,808,195,finish)
  btn("Centre",970,808,130,centre)
  btn("Brace",1120,575,129,brace)
- btn("Delay",1260,575,130,delay)
- btn("Leave",1240,808,145,menu)
+ if game.s.get("practice",false):btn("Reset",1260,575,130,practice_start)
+ else:btn("Delay",1260,575,130,delay)
+ if game.s.get("practice",false):btn("Factions",1240,808,145,open_guide)
+ else:btn("Leave",1240,808,145,menu)
  btn("Arc",1110,808,120,choose.bind("Arc"))
  btn("Decline",1120,628,125,func():send("Decline",Vector2i.ZERO))
- concede_button=btn("Concede",1260,628,130,confirm_concede)
+ if game.s.get("practice",false):
+  var demo=btn("Try reaction",1260,628,130,practice_example)
+  demo.tooltip_text="Reset the scenario and trigger a reaction"
+ else:concede_button=btn("Concede",1260,628,130,confirm_concede)
 func confirm_concede():
  if concede_button.text!="Confirm":
   concede_button.text="Confirm"
@@ -442,7 +451,7 @@ func _draw():
  elif s.pending:
   ink("P%d • %s • click green hex%s"%[game.actor()+1,s.pending.title,("  %ds"%ceili(timer)) if net and s.pending.optional else ""],545,51,18,colors[game.actor()])
  else:ink(s.end if s.end else "P%d   %s"%[s.turn+1,game.N[s.fs[s.turn]]],600,51,22,colors[s.turn])
- ink("Hotseat" if !net else "You • P%d"%(me+1),1200,51)
+ ink("Test Battle" if s.practice else "Hotseat" if !net else "You • P%d"%(me+1),1200,51)
  if s.deploy:
   ink("DEPLOYMENT   P%d"%(game.actor()+1),1120,130,20,"e1c58d")
   ink("Choose a preset or rearrange",1120,425,17)
@@ -468,7 +477,7 @@ func _draw():
  ink("BATTLE RECORD",1120,425,16,"e1c58d")
  for i in s.log.size():ink(s.log[i],1120,462+i*19,16)
  if x:
-  var base=[3,2,2,5,5,2][x.k]
+  var base=game.ATTACK_BASE[x.k]
   var value=[str(base),str(base-1)+"–"+str(base+1),"2d6" if base==5 else ("1d6" if base==3 else "1d4")][s.mode]
   if x.name=="Vitriol Projector" and action=="Arc":value=["4 / 2","3–5 / 1–3","1d6+2 / 1d4"][s.mode]
   ink("Base damage  "+value+("   •   Braced" if x.get("brace",false) else ""),1120,692,15)
@@ -500,3 +509,79 @@ func _process(_delta):
      send("Select",u.p)
      break
   else:finish()
+
+var guide_faction=0
+var guide_role=0
+const HISTORY=[
+ "When the waters of Veyr began eating away at living flesh, Isera Vann gathered the surviving healers. Their successors believe the body must change if life is to endure.",
+ "Namar’s archives tell of soldiers who kept answering roll call after death. To the Dominion, citizenship carries duties that outlast the body."
+]
+const TACTICS=[
+ "Form up for Bulwark, then push forward. Heal wounded allies and burn enemy remains before a Gravebinder can reach them.",
+ "Use the Behemoth to break enemy lines. Evade retaliation, recover fallen troops and time the Praetor’s order before a coordinated attack."
+]
+const DOSSIER=[
+ [
+ "Warders guard the surgeons of Veyr. Scorch the Fallen cleanses a slain enemy’s remains, preventing resurrection this round.",
+ "Venom Slingers keep threats away from the surgical lines. A shot at range 2–3 requires clear sight and ends movement. Adjacent attacks leave movement available.",
+ "Flesh Alchemists carry the work of Veyr into battle. Purge heals yourself or an adjacent ally for 1d4 once per round. From round 2, Final Intervention can save an adjacent ally at 1 HP once per battle.",
+ "The Projector turns corrosive reagents into a weapon. Choose melee or aim Arc at an adjacent hex. Deal 1d6+2 ahead and 1d4 on either side to enemies. Both modes share one attack.",
+ "The Artificer prepares the line for a costly advance. From round 2, use Bulwark once per battle. Other allies within two hexes take 1 less attack damage for the round, even after moving away.",
+ "Siege Engineers shelter the Crucible’s advance. Once per round, use Skill on an adjacent ally to grant half cover until round end."
+ ],
+ [
+ "A Legionary’s service survives the grave. Once per round after surviving a damaging hit, choose a free adjacent step or decline. Pinned troops cannot evade. Hazards still hurt.",
+ "Marrow Archers cover the advancing dead. Ranged shots at 2–3 hexes need clear sight and end movement. Adjacent attacks leave movement available.",
+ "Gravebinders restore the ranks. Heal yourself or an adjacent ally for 1d4. From round 2, instead use Skill once per battle to raise an uncleansed Legionary corpse anywhere at 3 HP. It acts next round.",
+ "A Behemoth clears a path for the legion. Cinderfist pushes a surviving foe one hex after dealing damage. A blocked push pins on 5–6. Try forcing a foe onto a hazard.",
+ "The Praetor’s word carries the authority of Namar. From round 2, use Imperial Mandate once per battle. Other allies within two hexes gain +1 attack damage for the round, even after leaving formation.",
+ "Tomb Heralds recall soldiers to duty. Once per round use Skill on an adjacent ally to clear Pin and grant +1 MP for the round."
+ ]
+]
+func guide_text(copy,x,y,w,h):
+ var line=label(copy,x,y,w,h,20)
+ line.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+ line.vertical_alignment=VERTICAL_ALIGNMENT_TOP
+ return line
+func choose_faction(index):
+ guide_faction=index
+ guide_role=0
+ open_guide()
+func choose_role(index):
+ guide_role=index
+ open_guide()
+func open_guide():
+ game.s={}
+ screen="guide"
+ clear()
+ var faction=guide_faction
+ var data=preload("res://rules.gd").new()
+ data.start([faction,1-faction],9,2,false,{"seed":1})
+ label("F A C T I O N S",80,36,500,46,23).modulate=Color("e1c58d")
+ for i in 2:
+  var tab=btn(game.N[i],80+i*340,106,322,choose_faction.bind(i))
+  if i==faction:tab.modulate=Color("e1c58d")
+ label(game.N[faction],80,190,630,72,40).modulate=Color(colors[faction])
+ guide_text(HISTORY[faction],80,282,554,180)
+ label("Battlefield tactics",80,472,530,44,24).modulate=Color("e1c58d")
+ guide_text(TACTICS[faction],80,538,554,170)
+ for k in 6:
+  var pick=btn(game.R[k],710+(k%3)*214,193+floori(k/3.0)*60,201,choose_role.bind(k))
+  if k==guide_role:
+   pick.modulate=Color("e1c58d")
+   pick.grab_focus()
+ var unit=data.s.units[[0,8,5,3,4,7][guide_role]]
+ label(unit.name,710,339,654,55,31).modulate=Color(colors[faction])
+ var reach="1–3" if unit.k==1 else "1"
+ label("%d HP     %d MP     %s damage     Range %s"%[unit.max,unit.m,data.dice_profile(unit.k),reach],710,411,670,46,21)
+ guide_text(DOSSIER[faction][unit.k],710,482,625,240)
+ btn("Back",80,786,196,go_back)
+ label("Round 4   /   Solo practice",710,786,326,46,18)
+ btn("Test Battle",1040,786,300,practice_start)
+func practice_start():
+ game.start_practice(guide_faction)
+ hover=Vector2i(-100,-100)
+ hud()
+func practice_example():
+ practice_start()
+ send("Example",Vector2i.ZERO)

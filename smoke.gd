@@ -60,5 +60,37 @@ func run():
   assert(state.turn!=first)
   app.menu()
   await process_frame
+ for faction in 2:
+  app.choose_faction(faction)
+  for role in 6:app.choose_role(role)
+  app.practice_start()
+  var battle=app.game
+  assert(battle.s.practice and battle.s.round==4 and battle.actor()==0)
+  var start_units=battle.s.units.duplicate(true)
+  app.practice_example()
+  assert(battle.s.pending and battle.actor()==0)
+  var dest=battle.s.pending.options[0]
+  assert(battle.play("Choose",dest))
+  assert(!battle.s.pending)
+  if faction==0:assert(battle.s.units[0].h==1 and !battle.s.units[5].once)
+  else:assert(battle.s.units[0].p==dest and !battle.s.units[0].react)
+  app.practice_start()
+  assert(battle.s.units==start_units)
+  if faction==1:
+   assert(battle.play("Select",battle.s.units[5].p))
+   assert(battle.play("Skill",battle.s.units[6].p))
+   assert(battle.s.units[6].h==3)
+   if battle.s.sel>=0:assert(battle.play("End",Vector2i.ZERO))
+  for unit in battle.s.units:
+   if unit.i==0 and unit.h and !unit.done:
+    assert(battle.play("Select",unit.p))
+    if battle.s.sel>=0:assert(battle.play("End",Vector2i.ZERO))
+    assert(battle.actor()==0)
+  assert(battle.s.round==5 and !battle.s.end)
+  app.open_guide()
+  assert(app.guide_faction==faction and app.guide_role==5)
+  app.go_back()
+  assert(app.screen=="title")
+ print("Practice scenarios passed")
  print("All seven battlefield sizes fit the initial viewport")
  quit()
