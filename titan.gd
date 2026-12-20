@@ -1,7 +1,7 @@
 extends RefCounted
 # One target, seven occupied cells. Keep the boss out of the player activation list.
 static func setup(g,faction,army):
- g.start([faction,0],army,2,false,{"cap":0,"control":false})
+ g.start([faction,0],army,2,false,{"solo":true,"cap":0,"control":false})
  var s=g.s
  s.turn=0
  s.first=0

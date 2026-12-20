@@ -274,8 +274,47 @@ func run():
  assert(app.battle_ui.results.visible)
  app.return_lobby()
  assert(app.screen=="hunts")
+ for army_size in [6,9]:
+  assert(play_full_hunt(army_size))
  print("Titan hunt checks passed")
  print("Presentation checks passed")
  print("Practice scenarios passed")
  print("All seven battlefield sizes fit the initial viewport")
  quit()
+
+# Use ordinary inputs only, with repeatable dice and no HP or position edits.
+func play_full_hunt(army_size):
+ var g=load("res://rules.gd").new()
+ g.rng.seed=724
+ g.Titan.setup(g,8,army_size)
+ if !g.play("Lock",Vector2i.ZERO):return false
+ for step in 600:
+  var s=g.s
+  if s.end:
+   print("Full hunt ",army_size," • ",s.end," in round ",s.round)
+   return s.winner==0
+  if s.sel<0:
+   for unit in s.units:
+    if unit.h and !unit.done:
+     if !g.play("Select",unit.p):return false
+     break
+   continue
+  var actor=s.units[s.sel]
+  var cmd="End"
+  var dest=Vector2i.ZERO
+  for tile in s.body:
+   if g.legal(actor,"Attack",tile):
+    cmd="Attack"
+    dest=tile
+    break
+  if cmd=="End" and (actor.atk or actor.p in s.danger):
+   var best=g.dist(actor.p,s.titan.p)+10*int(actor.p in s.danger)
+   for d in g.D:
+    var cell=actor.p+d
+    var score=g.dist(cell,s.titan.p)+10*int(cell in s.danger)
+    if score<best and g.legal(actor,"Move",cell):
+     best=score
+     cmd="Move"
+     dest=cell
+  if !g.play(cmd,dest):return false
+ return false

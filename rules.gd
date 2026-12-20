@@ -41,6 +41,9 @@ func start(fs,size,mode,b,config={}):
  s.order=[]
  if config.has("seed"):rng.seed=config.seed
  var remaining=range(n)
+ if config.get("solo",false):
+  s.order=[0,1]
+  remaining.clear()
  while remaining.size()>0:
   var tied=remaining.duplicate()
   while tied.size()>1:
