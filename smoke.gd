@@ -22,8 +22,8 @@ func run():
   var r=app.radius()
   for p in state.tiles:
    var v=app.pos(p)
-   assert(v.x-r*sqrt(3.0)/2.0>=0 and v.x+r*sqrt(3.0)/2.0<=1100)
-   assert(v.y-r>=84 and v.y+r<=790)
+   assert(v.x-r*sqrt(3.0)/2.0>=app.field().position.x and v.x+r*sqrt(3.0)/2.0<=app.field().end.x)
+   assert(v.y-r>=app.field().position.y and v.y+r<=app.field().end.y)
    app.board.tile(p,v,r,"aaaaaa")
   assert(app.board.tiles.size()==state.w*state.height)
   assert(state.deploy)
