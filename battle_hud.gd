@@ -6,6 +6,11 @@ var toggle
 var results
 var report
 var rematch
+var log_button
+var copy_button
+var log_open=false
+var export_text=""
+var result_text=""
 var expanded=false
 var last_rev=-1
 var last_text=""
@@ -96,7 +101,14 @@ func build(app):
  app.panel.add_child(results)
  report=box(results,fs+2)
  report.position=Vector2(40,36)
- report.size=Vector2(1230,630)
+ report.size=Vector2(1230,540)
+ log_open=false
+ export_text=""
+ result_text=""
+ log_button=button("View full log",50,toggle_log)
+ log_button.position.y=606
+ copy_button=button("Copy full log to clipboard",470,copy_log)
+ copy_button.position.y=606
  rematch=button("Rematch",50,app.rematch)
  button("Choose hunt" if app.game.s.has("boss") else "Return to lobby",470,app.return_lobby)
  button("Main menu",890,app.menu)
@@ -113,6 +125,49 @@ func button(title,x,cb):
 
 func hide_all():
  for c in [hint,details,record,toggle,results,flash]:c.hide()
+
+func toggle_log():
+ log_open=!log_open
+ log_button.text="Back to results" if log_open else "View full log"
+ report.text=export_text if log_open else result_text
+ report.scroll_to_line(0)
+
+func copy_log():
+ if !export_text:return
+ DisplayServer.clipboard_set(export_text)
+ if DisplayServer.clipboard_get().replace("\r\n","\n")==export_text:
+  copy_button.text="Copied to clipboard"
+ else:
+  if !log_open:toggle_log()
+  report.select_all()
+  report.grab_focus()
+  copy_button.text="Selected • press Ctrl+C"
+
+static func full_log(g,online):
+ var s=g.s
+ var mode="Boss Hunt" if s.has("boss") else ("Online" if online else "Hotseat")
+ var lines=["RUINWROUGHT / "+mode,"Standard • 6 units" if s.army==6 else "Expanded • 9 units"]
+ if s.has("boss"):
+  lines.append("%s • %s • %d starting HP"%[s.boss.name,g.Titan.LEVELS[s.difficulty],s.boss.max])
+  lines.append("Boss starts at "+g.cell_name(g.hex(4,4)))
+ else:
+  lines.append("Damage • "+["Fixed","Bounded","Classic"][s.mode])
+  for p in s.tiles:
+   var owner=s.tiles[p].owner
+   if owner>=0:lines.append("P%d objective %s"%[owner+1,g.cell_name(p)])
+ for i in (1 if s.has("boss") else s.n):
+  lines.append("P%d • %s"%[i+1,g.N[s.fs[i]]])
+ lines.append("Round limit • "+(str(s.cap) if s.cap else "None"))
+ lines.append("Coordinates • (column,row) starting at (1,1)")
+ lines.append("\nBATTLE RECORD • oldest first")
+ lines.append_array(g.history)
+ lines.append("\nRESULT • "+s.end+" • Round "+str(s.round))
+ if s.has("boss"):
+  lines.append("Boss HP remaining • %d/%d"%[s.boss.h,s.boss.max])
+ else:lines.append(s.result)
+ for unit in s.units:
+  lines.append("%s • %d/%d HP • %d dealt • %d taken • %d healed"%[g.describe_unit(unit),unit.h,unit.max,unit.dealt,unit.taken,unit.restored])
+ return "\n".join(lines)
 
 static func summary(g):
  if g.s.has("boss"):return g.Titan.report(g)
@@ -146,7 +201,10 @@ func refresh(app,u,prediction):
  if s.end:
   hide_all()
   results.show()
-  if last_rev!=s.rev or !report.text:report.text=summary(g)
+  if last_rev!=s.rev or !export_text:
+   result_text=summary(g)
+   export_text=full_log(g,app.net!=0)
+   report.text=export_text if log_open else result_text
   rematch.disabled=app.net==2
   rematch.text="Retry" if s.has("boss") else "Waiting for host" if app.net==2 else "Rematch"
   last_rev=s.rev

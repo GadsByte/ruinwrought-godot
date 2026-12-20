@@ -8,6 +8,30 @@ const F=Data.F
 const HELP=Data.HELP
 const D=[Vector2i.RIGHT,Vector2i.DOWN,Vector2i(-1,1),Vector2i.LEFT,Vector2i.UP,Vector2i(1,-1)]
 var s={}
+# Keep the archive outside replicated snapshots and reaction deep copies.
+var history=[]
+
+func cell_name(p):
+ return "(%d,%d)"%[p.x+floori(p.y/2.0)+1,p.y+1]
+
+func describe_unit(u):
+ if u.get("boss",false) or u.has("id"):return u.name+" "+cell_name(u.p)
+ return "P%d #%d %s %s"%[u.i+1,s.units.find(u)%s.army+1,u.name,cell_name(u.p)]
+
+func trace_event(message):
+ history.append("R%d  %s"%[s.round,message])
+
+func trace_impact():
+ var points=[]
+ for p in s.impact:
+  var victim=at(p)
+  points.append(describe_unit(victim) if victim and victim.h else cell_name(p)+" empty")
+ trace_event("%s / %s / %d HP • %s"%[s.boss.name,s.pattern,s.boss.h,", ".join(points)])
+ for pair in s.links:trace_event("Exchange "+cell_name(pair[0])+" ↔ "+cell_name(pair[1]))
+ for pair in s.echo_hits:
+  var echo=s.echoes[pair[0]]
+  trace_event("Echo → "+cell_name(pair[1])+(" cancelled" if !echo.h or echo.pin else ""))
+
 var rng=RandomNumberGenerator.new()
 func hex(c,r): return Vector2i(c-floori(r/2.0),r)
 func dist(a,b):
@@ -23,6 +47,7 @@ func start(fs,size,mode,b,config={}):
  s.result=""
  s.winner=-1
  s.breaker=b
+ history=[]
  s.events=0
  s.preview=false
  s.cap=int(config.get("cap",n+6+int(size==9)*2))
@@ -93,6 +118,7 @@ func at(p):
   if u.p==p and (u.h>0 or u.dead):return u
  return {}
 func note(t):
+ trace_event(t)
  s.events+=1
  s.log.push_front("R%d  %s"%[s.round,t])
  if s.log.size()>300:s.log.pop_back()
@@ -137,6 +163,7 @@ func hit(u,d,raw=false,source={}):
   d=u.h-1
   a.once=false
   note(a.name+" saved "+u.name)
+ trace_event("%s → %s"%[describe_unit(source) if source else "Environment",describe_unit(u)])
  var actual=mini(u.h,d)
  u.h-=actual
  u.taken+=actual
@@ -327,6 +354,7 @@ func resolve(a,p):
   for x in s.units:
    if x.h and !x.done:counts[x.i]+=1
   if counts[s.turn]>=counts.max():return false
+  trace_event("P%d delayed"%(s.turn+1))
   s.passed.append(s.turn)
   for j in s.n:
    s.turn=next_seat(s.turn)
@@ -344,6 +372,7 @@ func resolve(a,p):
   var u=s.units[s.sel]
   if a!="End" and !legal(u,a,p):return false
   commit_unit(u)
+  trace_event(describe_unit(u)+" / "+a+(" → "+cell_name(p) if a!="End" else ""))
   if a!="End":
    note("P%d • %s • %s"%[u.i+1,u.name,u.help if a=="Skill" else a])
   match a:
@@ -438,7 +467,9 @@ func advance():
   s.turn=next_seat(s.turn)
   for x in s.units:
    if x.h and !x.done and x.i==s.turn:return
- if s.has("boss"):Titan.resolve(self)
+ if s.has("boss"):
+  trace_impact()
+  Titan.resolve(self)
  if checkpoint() or victory(s.cap>0 and s.round>=s.cap):return
  s.round+=1
  note("New round")
@@ -536,6 +567,9 @@ func formation(a,p):
  var base=seat*s.army
  var zone=Layout.layout(s.n).spawns[seat]
  if a=="Lock":
+  trace_event("P%d locked formation"%(seat+1))
+  for x in s.units:
+   if x.i==seat:trace_event(describe_unit(x)+" • %d HP"%x.h)
   s.locked.append(seat)
   s.deploy=s.locked.size()<s.n
   if s.has("boss"):
@@ -618,6 +652,7 @@ func play(a,p):
  if placing_hazards():
   if a!="Hazard" or !hazard_legal(p):return false
   s.tiles[p].terrain="!"
+  trace_event("P%d placed hazard at %s"%[actor()+1,cell_name(p)])
   s.hazard_step+=1
   s.rev+=1
   return true
@@ -631,14 +666,17 @@ func play(a,p):
  else:interrupted=[a,p,[]]
  answers=interrupted[2].duplicate()
  prompt={}
+ var archive_start=history.size()
  var before=s.duplicate(true)
  var random_state=rng.state
  s.pending={}
  if !resolve(a,p):
+  history.resize(archive_start)
   s=before
   rng.state=random_state
   return false
  if prompt:
+  history.resize(archive_start)
   s=before
   rng.state=random_state
   s.pending=prompt

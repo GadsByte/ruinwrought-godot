@@ -691,7 +691,7 @@ func _process(_delta):
  if s.rev>=4:
   if !has_meta("complete"):
    set_meta("complete",true)
-   print("SYNC ",s.rev," ",hash(s))
+   print("SYNC ",s.rev," ",hash(s)," history ",hash(game.history))
    await get_tree().create_timer(0.5).timeout
    get_tree().quit()
  elif s.turn==me and get_meta("sent",-1)!=s.rev:

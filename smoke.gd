@@ -169,12 +169,23 @@ func run():
     app.send("Hazard",cell)
     break
  for seat in 2:app.send("Lock",Vector2i.ZERO)
+ for j in 305:match_game.note("archive entry "+str(j))
  assert(match_game.concede(1))
  app.sync()
  await process_frame
  await process_frame
  assert(app.battle_ui.results.visible and "Skirmish" in app.battle_ui.report.text)
+ app.battle_ui.log_button.pressed.emit()
+ var archive=app.battle_ui.report.text
+ assert("Hotseat" in archive and "P2 conceded" in archive)
+ assert(archive.find("archive entry 0")>=0 and archive.find("archive entry 0")<archive.find("archive entry 304"))
+ assert(match_game.s.log.size()==300 and archive==app.battle_ui.export_text)
+ assert("Online" in app.battle_ui.full_log(match_game,true))
+ app.battle_ui.log_button.pressed.emit()
+ assert("Skirmish" in app.battle_ui.report.text)
  app.rematch()
+ assert(!match_game.history and !app.battle_ui.export_text)
+ print("Full archive and rematch checks passed")
  assert(match_game.s.deploy and !match_game.s.end)
  app.return_lobby()
  assert(app.screen=="local")
@@ -281,6 +292,8 @@ func run():
  await process_frame
  await process_frame
  assert(app.battle_ui.results.visible)
+ app.battle_ui.log_button.pressed.emit()
+ assert("Boss Hunt" in app.battle_ui.report.text and "Titan slain" in app.battle_ui.report.text)
  app.return_lobby()
  assert(app.screen=="hunts")
  for army_size in [6,9]:
