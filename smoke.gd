@@ -74,9 +74,15 @@ func run():
      if !child.has_meta("paragraph"):continue
      paragraphs+=1
      assert(child.get_line_count()>1)
-     assert(child.size.y<=child.get_meta("base_rect").size.y+1)
+     if child.size.y>child.get_meta("base_rect").size.y+1:
+      push_error(str(child.text,child.get_rect()))
+      quit(1)
+      return
      for other in app.panel.get_children():
-      if other!=child:assert(!child.get_rect().intersects(other.get_rect()))
+      if other!=child and child.get_rect().intersects(other.get_rect()):
+       push_error(str(child.text,child.get_rect(),other.text,other.get_rect()))
+       quit(1)
+       return
     assert(paragraphs==3)
   print("Guide layout checks passed for faction ",faction)
   app.practice_start()

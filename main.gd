@@ -554,9 +554,12 @@ func guide_text(copy,x,y,w,h):
  line.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
  line.vertical_alignment=VERTICAL_ALIGNMENT_TOP
  line.add_theme_font_size_override("font_size",21)
+ line.size=Vector2(w,h)
  line.text=copy
  line.set_meta("paragraph",true)
- return ui(line,x,y,w,h)
+ ui(line,x,y,w,h)
+ line.set_meta("base_rect",Rect2(x,y,w,h))
+ return line
 
 func layout_guide(width):
  # Keep text readable on ultrawide displays without stretching every line.
@@ -567,7 +570,7 @@ func layout_guide(width):
   var left=original.position.x<710
   child.position.x=original.position.x+(-extra if left else extra*0.25)
   if child.has_meta("paragraph"):
-   child.size.x=original.size.x+extra*0.75
+   child.size=Vector2(original.size.x+extra*0.75,original.size.y)
 func choose_faction(index):
  guide_faction=index
  guide_role=0
