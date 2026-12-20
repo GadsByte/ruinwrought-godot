@@ -1,4 +1,6 @@
 extends Node2D
+var matches=preload("res://match_controller.gd").new()
+var network=preload("res://network_manager.gd").new()
 var board=preload("res://board.gd").new()
 var game=preload("res://rules.gd").new()
 var seats=[1]
@@ -24,7 +26,12 @@ var action="Move"
 var hover=Vector2i(-100,-100)
 var zoom=1.0
 var pan=Vector2.ZERO
-var colors=["83dbc1","f29370","a6baff","f4d582","df96db","99d777","65caff","eb809d"]
+const UnitRenderer=preload("res://unit_renderer.gd")
+const Targeting=preload("res://targeting.gd")
+var prefs=preload("res://preferences.gd").new()
+var battle_ui=preload("res://battle_hud.gd").new()
+var colors=CLASSIC.duplicate()
+const CLASSIC=["83dbc1","f29370","a6baff","f4d582","df96db","99d777","65caff","eb809d"]
 func ui(c,x,y,w,h):
  panel.add_child(c)
  c.position=Vector2(x,y)
@@ -71,7 +78,10 @@ func fit_window():
  queue_redraw()
 
 func _ready():
+ network.name="Network"
+ add_child(network)
  add_child(board)
+ prefs.apply(self)
  get_viewport().size_changed.connect(fit_window)
  fit_window()
  RenderingServer.set_default_clear_color(Color("10191c"))
@@ -117,8 +127,7 @@ func menu(msg=""):
  screens.join=panel.get_children().slice(start)
  start=panel.get_child_count()
  label("Settings",94,84,900,75,46)
- btn("Toggle fullscreen",94,284,370,func():
-  get_window().mode=Window.MODE_WINDOWED if get_window().mode==Window.MODE_FULLSCREEN else Window.MODE_FULLSCREEN)
+ prefs.build(self)
  screens.settings=panel.get_children().slice(start)
  start=panel.get_child_count()
  label("How to Play",94,84,900,75,46)
@@ -205,6 +214,8 @@ func navigate(page):
  back_button.visible=page!="title"
  info.show()
  info.text=""
+ if page=="settings":
+  for key in prefs.inputs:prefs.inputs[key].select(prefs.values[key])
  if page in ["local","host"]:
   deployment.hide()
   heading.text="Local Play" if page=="local" else "Host Game"
@@ -274,10 +285,7 @@ func connected(id):
 func begin():
  var fs=[]
  for i in count.selected+2:fs.append(picks[i].selected)
- game.start(fs,6 if size.selected==0 else 9,mode.selected,breaker.button_pressed,{"deploy":deployment.button_pressed and "--probe" not in OS.get_cmdline_user_args(),"control":control.button_pressed,"cap":int(limit.value) if timed.button_pressed else 0,"seconds":int(seconds.value)})
- prompt_rev=-1
- hud()
- sync()
+ matches.start(self,fs,6 if size.selected==0 else 9,mode.selected,breaker.button_pressed,{"deploy":deployment.button_pressed and "--probe" not in OS.get_cmdline_user_args(),"control":control.button_pressed,"cap":int(limit.value) if timed.button_pressed else 0,"seconds":int(seconds.value)})
 func hud():
  clear()
  zoom=1
@@ -299,6 +307,7 @@ func hud():
  btn("Centre",0,0,120,centre)
  btn("Decline",0,0,130,func():send("Decline",Vector2i.ZERO))
  btn("Cancel target",0,0,155,cancel_target)
+ battle_ui.build(self)
  if game.s.get("practice",false):
   btn("Reset",0,0,120,practice_start)
   if game.s.fs[0] in [0,1]:btn("Try reaction",0,0,155,practice_example).tooltip_text="Reset the scenario and trigger a reaction"
@@ -324,7 +333,10 @@ func layout_actions(u):
  var mine=!net or me==game.actor()
  var offset=area.end.x+310
  for c in panel.get_children():
-  if !(c is Button) or c.has_meta("unit_action"):continue
+  if !(c is Button) or c.has_meta("unit_action") or c.has_meta("hud"):continue
+  if s.end:
+   c.hide()
+   continue
   var show_it=!s.deploy and !s.end
   if c.has_meta("deploy"):show_it=s.deploy and !game.placing_hazards() and mine
   elif c.text in ["Leave","Factions","Centre"]:show_it=true
@@ -406,32 +418,14 @@ func choose(a):
 func finish():
  send("End",Vector2i.ZERO)
 func sync():
- if net==1:
-  for i in range(1,seats.size()):receive.rpc_id(seats[i],game.s,i)
- queue_redraw()
-@rpc("authority","call_remote","reliable")
-func receive(state,id):
- if !game.s:hud()
- me=id
- game.s=state
- action="Move"
- aiming=false
- queue_redraw()
-@rpc("any_peer","call_remote","reliable")
-func request(a:String,p:Vector2i,rev:int):
- if net==1 and game.s and rev==game.s.rev:
-  var seat=seats.find(multiplayer.get_remote_sender_id())
-  if seat<0:return
-  if a=="Concede":
-   if game.concede(seat):sync()
-   return
-  if seat!=game.actor():return
-  if game.play(a,p):
-   cancel_target()
-   sync()
+ network.sync()
+func rematch():
+ matches.replay(self)
+func return_lobby():
+ matches.lobby(self)
 func send(a,p):
  if net and me!=game.actor() and a!="Concede":return
- if net==2:request.rpc_id(1,a,p,game.s.rev)
+ if net==2:network.submit(a,p)
  elif a=="Concede":
   if game.concede(me if net else game.actor()):sync()
  elif game.play(a,p):
@@ -463,13 +457,17 @@ func _unhandled_input(e):
  if e.is_action_pressed("ui_cancel"):
   cancel_target()
   return
+ if game.s.end:return
+ if e is InputEventKey and e.pressed and e.keycode==[KEY_C,KEY_HOME,KEY_SPACE][prefs.values["Centre camera"]]:
+  centre()
+  return
  if e is InputEventMouse:e=make_input_local(e)
  if e is InputEventMouseMotion:
   if not field().has_point(e.position):
    hover=Vector2i(-100,-100)
    queue_redraw()
    return
-  if e.button_mask&MOUSE_BUTTON_MASK_RIGHT:pan+=e.relative
+  if e.button_mask&MOUSE_BUTTON_MASK_RIGHT:pan+=e.relative*[1.0,0.6,1.6][prefs.values["Drag speed"]]
   hover=Vector2i(-100,-100)
   var best=radius()
   for p in game.s.tiles:
@@ -490,7 +488,7 @@ func _unhandled_input(e):
      hit_cell=cell
    if aiming and game.s.sel>=0 and hit_cell==game.s.units[game.s.sel].p and !game.legal(game.s.units[game.s.sel],action,hit_cell):cancel_target()
    else:send(board_command(hit_cell),hit_cell)
-  elif e.button_index in [4,5]:zoom=clampf(zoom*(1.12 if e.button_index==4 else 0.89),0.7,4)
+  elif e.button_index in [4,5]:zoom=clampf(zoom*pow([1.12,1.06,1.24][prefs.values["Wheel zoom"]],1 if e.button_index==4 else -1),0.7,4)
   queue_redraw()
 func ink(t,x,y,sz=18,col="e3e7dc"):
  if x==1120:x+=position.x
@@ -506,6 +504,7 @@ func _draw():
  var u=s.units[s.sel] if s.sel>=0 else {}
  layout_actions(u)
  var r=radius()
+ var prediction=Targeting.preview(game,u,action,hover) if aiming and u else {"cells":[],"lines":[]}
  for p in s.tiles:
   var v=pos(p)
   var poly=PackedVector2Array()
@@ -522,7 +521,12 @@ func _draw():
   elif s.pending:
    if p in s.pending.options:c="487d69"
   elif u and game.legal(u,action,p):c="487d69" if action=="Move" else "9e5548"
+  if p in prediction.cells:c="bf8335" if action in ["Attack","Arc"] else "288b92"
+  if prefs.values.Highlights:
+   if c=="487d69":c="168d77"
+   if c=="9e5548":c="d54e37"
   board.tile(p,v,r,c)
+  if p in prediction.cells:draw_polyline(poly+PackedVector2Array([poly[0]]),Color("ffdf91"),3)
   if p==hover or (u and u.p==p):
    poly.append(poly[0])
    draw_polyline(poly,Color.WHITE,2)
@@ -535,17 +539,7 @@ func _draw():
    ink("P%d"%(tile.owner+1)+progress,v.x-r*.5,v.y-r*.48,objective_size)
    if tile.spent:draw_line(v+Vector2(-0.26,0.22)*r,v+Vector2(0.26,-0.22)*r,objective_color,2.0)
   if tile.terrain:ink(tile.terrain,v.x-5,v.y+6)
- for x in s.units:
-  var v=pos(x.p)
-  if x.h:
-   var col=Color(colors[x.i])
-   draw_circle(v,r*.55,col.darkened(.48 if x.done else 0))
-   var sz=clampi(int(r*.48),10,32)
-   ink(["G","R","M","H","C","S"][x.k],v.x-sz*.36,v.y+sz*.34,sz,"10191c")
-   draw_line(v+Vector2(-.52,.62)*r,v+Vector2(.52,.62)*r,Color.BLACK,4)
-   draw_line(v+Vector2(-.52,.62)*r,v+Vector2(-.52+1.04*x.h/x.max,.62)*r,col,4)
-   if x.pin:ink("×",v.x+10,v.y,22)
-  elif x.dead:ink("†",v.x-4,v.y,22)
+ UnitRenderer.render(self,s,r)
  var area=field()
  draw_rect(Rect2(-position.x,-position.y,1440+2*position.x,84),Color("10191c"))
  draw_rect(Rect2(-position.x,area.end.y,1440+2*position.x,110),Color("10191c"))
@@ -554,6 +548,7 @@ func _draw():
  ink("R %d / %s"%[s.round,str(s.cap) if s.cap else "∞"],398,51,21)
  if game.placing_hazards():
   ink("P%d   •   Place hazard %d of 2"%[game.actor()+1,1+floori(float(s.hazard_step)/s.n)],530,51,22,colors[game.actor()])
+  battle_ui.hide_all()
   ink("HAZARD PLACEMENT",1120,140,21,"e1c58d")
   ink("Choose a green hex in the",1120,195)
   ink("middle four rows.",1120,224)
@@ -577,32 +572,7 @@ func _draw():
   ink("3. Lock your formation.",1120,545,17)
   if s.placing>=0:ink("Selected: "+s.units[s.placing].name,1120,590,16)
   elif net and game.actor()!=me:ink("Waiting for P%d"%(game.actor()+1),1120,590,16)
- else:ink("Choose a ready unit" if !u else (action if aiming else "Selected")+"   /   "+u.name,1120,130,18,"e1c58d")
- var x=u if u else game.at(hover)
- if x:
-  ink(x.name,1120,182,21,colors[x.i])
-  ink("%s    %d/%d HP    %d MP"%[game.R[x.k],x.h,x.max,game.movement_left(x)],1120,215)
-  draw_multiline_string(ThemeDB.fallback_font,Vector2(1120+position.x,252),x.help,HORIZONTAL_ALIGNMENT_LEFT,288,17)
- if s.tiles.has(hover):
-  var t=s.tiles[hover]
-  ink(("P%d objective "%(t.owner+1)+("spent" if t.spent else "ready")) if t.owner>=0 else ("Hazard" if t.terrain=="!" else "Ground"),1120,333)
- if u:
-  var status="Attack ready" if u.atk else "Attack used"
-  if u.name=="Vitriol Projector":status="Melee or Arc • choose one" if u.atk else "Melee and Arc spent"
-  elif u.k in [2,4,5] and !u.act:status+="   •   Ability used"
-  ink(status,1120,372,16)
-  ink("Esc cancels targeting" if aiming else ("Free selection" if s.preview else "Activation committed"),1120,398,15,"e1c58d")
- if s.deploy:return
- ink("BATTLE RECORD",1120,425,16,"e1c58d")
- for i in s.log.size():ink(s.log[i],1120,462+i*19,16)
- if x:
-  var base=game.ATTACK_BASE[x.k]
-  var value=[str(base),str(base-1)+"–"+str(base+1),"2d6" if base==5 else ("1d6" if base==3 else "1d4")][s.mode]
-  if x.name=="Vitriol Projector" and action=="Arc":value=["4 / 2","3–5 / 1–3","1d6+2 / 1d4"][s.mode]
-  ink("Base damage  "+value+("   •   Braced" if x.get("brace",false) else ""),1120,692,15)
- ink("G Infantry    R Ranger    M Medic",1120,716,16)
- ink("H Heavy    C Captain    S Specialist",1120,740,16)
- ink("Wheel zoom   /   Right-drag pan",1120,766,16)
+ battle_ui.refresh(self,u,prediction)
 
 func _process(_delta):
  if net and game.s and game.s.pending and game.s.pending.optional:
@@ -631,53 +601,7 @@ func _process(_delta):
 
 var guide_faction=0
 var guide_role=0
-const HISTORY=[
- "When the waters of Veyr began eating away at living flesh, Isera Vann gathered the surviving healers. Their successors believe the body must change if life is to endure.",
- "Namar’s archives tell of soldiers who kept answering roll call after death. To the Dominion, citizenship carries duties that outlast the body.",
- "After the Divine Silence, the faithful still gathered for judgement. The Inquisition took on the duty of keeping sacred order in a world where the gods no longer answered.",
- "The houses of the Hollow Court call the catastrophe the First Awakening. Their lords kept their titles and memories across the centuries, at the cost of a constant thirst for living blood.",
- "The scholars of the Covenant call the catastrophe the Breach. Where others saw the laws of nature fail, they saw a chance to rewrite them.",
- "In a city of foundries, craftsmen tried to preserve the knowledge of dying colleagues. Today the Ironbound carry their memories into battle in bodies of forged metal.",
- "The groves remember the Reckoning through a web of living roots. Those who join the Communion share in its strength, though some struggle to remember which thoughts were once their own.",
- "The Veilborn remember streets that no longer exist. For these wandering spirits, a single witness who remembers a lost home can keep it from disappearing forever.",
- "The Company traces its beginnings to a garrison of deserters. Its monster hunters leave the cause of the Fall to scholars. What matters to them is who promised to guard the road home."
-]
-const TACTICS=[
- "Form up for Bulwark, then push forward. Heal wounded allies and burn enemy remains before a Gravebinder can reach them.",
- "Use the Behemoth to break enemy lines. Evade retaliation, recover fallen troops and time the Praetor’s order before a coordinated attack.",
- "Keep Knights in pairs beside the Sentinel. Use the Inquisitor’s order before the line advances, then regroup around the Confessor for healing.",
- "Leave weakened enemies for wounded Thralls to finish. Spend the Harvester’s health to keep the front line alive, then use the Monarch to recover health on hits.",
- "Slow the front rank and open a straight lane for the Horror to pull an enemy in. Place a hazard behind them to cut off their retreat.",
- "Keep the Forge Keeper close to the Colossus. Use the Sovereign’s speed boost to close the gap before the enemy can surround your slower troops.",
- "Lay mire across the enemy’s approach. Slow anyone who gets through and drag isolated targets towards your waiting Stalkers.",
- "Slip through occupied hexes to reach the back line. Swap a vulnerable ally out of trouble and slow pursuit with the Spectre.",
- "Arbalists replace every Grunt in this army. Mark one target with the Pathfinder, then focus your shots. Move into clear firing lanes before shooting."
-]
-const DOSSIER=[
- [
- "Warders guard the surgeons of Veyr. Scorch the Fallen cleanses a slain enemy’s remains, preventing resurrection this round.",
- "Venom Slingers keep threats away from the surgical lines. A shot at range 2–3 requires clear sight and ends movement. Adjacent attacks leave movement available.",
- "Flesh Alchemists carry the work of Veyr into battle. Purge heals yourself or an adjacent ally for 1d4 once per round. From round 2, Final Intervention can save an adjacent ally at 1 HP once per battle.",
- "The Projector turns corrosive reagents into a weapon. Choose melee or aim Arc at an adjacent hex. Deal 1d6+2 ahead and 1d4 on either side to enemies. Both modes share one attack.",
- "The Artificer prepares the line for a costly advance. From round 2, use Bulwark once per battle. Other allies within two hexes take 1 less attack damage for the round, even after moving away.",
- "Siege Engineers shelter the Crucible’s advance. Once per round, use Skill on an adjacent ally to grant half cover until round end."
- ],
- [
- "A Legionary’s service survives the grave. Once per round after surviving a damaging hit, choose a free adjacent step or decline. Pinned troops cannot evade. Hazards still hurt.",
- "Marrow Archers cover the advancing dead. Ranged shots at 2–3 hexes need clear sight and end movement. Adjacent attacks leave movement available.",
- "Gravebinders restore the ranks. Heal yourself or an adjacent ally for 1d4. From round 2, instead use Skill once per battle to raise an uncleansed Legionary corpse anywhere at 3 HP. It acts next round.",
- "A Behemoth clears a path for the legion. Cinderfist pushes a surviving foe one hex after dealing damage. A blocked push pins on 5–6. Try forcing a foe onto a hazard.",
- "The Praetor’s word carries the authority of Namar. From round 2, use Imperial Mandate once per battle. Other allies within two hexes gain +1 attack damage for the round, even after leaving formation.",
- "Tomb Heralds recall soldiers to duty. Once per round use Skill on an adjacent ally to clear Pin and grant +1 MP for the round."
- ],
- ["Gain +1 attack damage while adjacent to another Penitent Knight. Keep the pair together as they advance.","Shoot along a clear line at range 2–3. A ranged shot ends movement. Attacking an adjacent enemy leaves movement available.","Heal yourself or an adjacent ally for 1d4. Use Skill on your own hex to restore 3 HP to each adjacent ally. Skill is available once per battle from round 2.","Adjacent allies take 1 less attack damage. Stand beside the Knights to protect them while they hold formation.","Grant other allies within two hexes +2 attack damage for the round. Issue the order before they break formation. Skill is available once per battle from round 2.","Grant an adjacent ally +1 attack damage for the round. Choose a fighter who still has an attack available."],
- ["Recover 2 HP on a kill. Seek out a wounded enemy when your Thrall needs to recover health.","Shoot along a clear line at range 2–3. A ranged shot ends movement. Attacking an adjacent enemy leaves movement available.","Heal yourself or an adjacent ally for 1d4. Use Skill to spend 2 HP and restore 4 HP to a wounded adjacent ally. You need at least 3 HP. Skill is available once per battle from round 2.","At 5 HP or less, deal 2 extra attack damage. Consider striking before the Priest heals you above the threshold.","Other allies within two hexes recover 2 HP on each hit this round. Activate before your wounded fighters attack. Skill is available once per battle from round 2.","Spend 2 HP to restore 4 HP to a wounded adjacent ally. Keep at least 3 HP available before attempting the transfer."],
- ["On a damaging hit, slow the survivor by 1 MP. Strike before the enemy moves to limit their escape.","Shoot along a clear line at range 2–3. A ranged shot ends movement. Attacking an adjacent enemy leaves movement available.","Heal yourself or an adjacent ally for 1d4. Use Skill to exchange places with an adjacent ally. Skill is available once per battle from round 2.","Instead of attacking, pull an enemy two hexes away one step towards you. Choose a straight line with an empty hex between you.","Create a hazard on empty ground within two hexes. Block a retreat or punish an enemy who takes the shortest route. Skill is available once per battle from round 2.","Blink to an empty hex within three steps. Cross a crowded line to threaten an exposed flank."],
- ["Iron Husks resist the Behemoth’s push. Use their extra health to hold a contested hex while reinforcements catch up.","Shoot along a clear line at range 2–3. A ranged shot ends movement. Attacking an adjacent enemy leaves movement available.","Heal yourself or an adjacent ally for 1d4. Use Skill to fully repair an adjacent wounded ally. Save it for a badly damaged Colossus. Skill is available once per battle from round 2.","Ignore cover when attacking. Send the Colossus against enemies who rely on protection to hold their ground.","Grant other allies within two hexes +2 speed for the round. Give slower allies a head start before they move. Skill is available once per battle from round 2.","Grant an adjacent ally 1 armour for the round. Protect a front-line fighter before the enemy can strike."],
- ["On a damaging hit, slow the survivor by 1 MP. Strike before the enemy moves to limit their escape.","Shoot along a clear line at range 2–3. A ranged shot ends movement. Attacking an adjacent enemy leaves movement available.","Heal yourself or an adjacent ally for 1d4. Use Skill on your own hex to restore 3 HP to each adjacent ally. Skill is available once per battle from round 2.","Instead of attacking, pull an enemy two hexes away one step towards you. Choose a straight line with an empty hex between you.","Place mire on an empty ground hex within two steps. Choose a narrow approach to make the enemy spend extra movement. Skill is available once per battle from round 2.","Place mire on an empty ground hex within two steps. Choose a narrow approach to make the enemy spend extra movement."],
- ["Move through an occupied hex to land directly beyond it. Pay the landing cost plus 1 MP and keep the destination clear.","Shoot along a clear line at range 2–3. A ranged shot ends movement. Attacking an adjacent enemy leaves movement available.","Heal yourself or an adjacent ally for 1d4. Use Skill to exchange places with an adjacent ally. Skill is available once per battle from round 2.","Slow a surviving target by 2 MP on hit. Strike a mobile enemy before it can reach your fragile allies.","Grant other allies within two hexes +2 speed for the round. Give slower allies a head start before they move. Skill is available once per battle from round 2.","Blink to an empty hex within three steps. Cross a crowded line to threaten an exposed flank."],
- ["","Shoot along a clear line at range 2–3. A ranged shot ends movement. Attacking an adjacent enemy leaves movement available. Hits slow survivors by 1 MP.","Heal yourself or an adjacent ally for 1d4. Use Skill to restore 5 HP to a wounded adjacent ally. Skill is available once per battle from round 2.","Retaliate for 2 damage when you survive an adjacent attack. Keep enemies close and shield the firing line.","Grant other allies within two hexes +1 attack damage for the round. Gather your Arbalists before calling the volley. Skill is available once per battle from round 2.","Mark an enemy within four hexes to increase the damage it takes by 1. Pick a target several Arbalists can reach."]
-]
+const Guide=preload("res://factions.gd")
 func guide_text(copy,x,y,w,h):
  var line=Label.new()
  line.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
@@ -721,9 +645,9 @@ func open_guide():
  picker.item_selected.connect(choose_faction)
  var accent=Color(colors[faction]) if faction<colors.size() else Color("dfbb83")
  label(game.N[faction],80,190,630,72,40).modulate=accent
- guide_text(HISTORY[faction],80,282,554,180)
+ guide_text(Guide.HISTORY[faction],80,282,554,180)
  label("Battlefield tactics",80,472,530,44,24).modulate=Color("e1c58d")
- guide_text(TACTICS[faction],80,538,554,170)
+ guide_text(Guide.TACTICS[faction],80,538,554,170)
  for k in 6:
   var pick=btn(game.R[k],710+(k%3)*214,193+floori(k/3.0)*60,201,choose_role.bind(k))
   if faction==8 and k==0:
@@ -736,7 +660,7 @@ func open_guide():
  label(unit.name,710,339,654,55,31).modulate=accent
  var reach="1–3" if unit.k==1 else "1"
  label("%d HP     %d MP     %s damage     Range %s"%[unit.max,unit.m,data.dice_profile(unit.k),reach],710,411,670,46,21)
- guide_text(DOSSIER[faction][unit.k],710,482,625,240)
+ guide_text(Guide.DOSSIER[faction][unit.k],710,482,625,240)
  btn("Back",80,786,196,go_back)
  label("Round 4   /   Solo practice",710,786,326,46,18)
  btn("Test Battle",1040,786,300,practice_start)

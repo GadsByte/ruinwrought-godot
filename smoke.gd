@@ -142,6 +142,49 @@ func run():
   assert(app.guide_faction==faction and app.guide_role==5)
   app.go_back()
   assert(app.screen=="title")
+ app.navigate("settings")
+ assert(app.prefs.inputs.size()==16)
+ app.navigate("local")
+ app.begin()
+ var match_game=app.game
+ assert(match_game.s.deploy)
+ for step in 4:
+  for cell in match_game.s.tiles:
+   if match_game.hazard_legal(cell):
+    app.send("Hazard",cell)
+    break
+ for seat in 2:app.send("Lock",Vector2i.ZERO)
+ assert(match_game.concede(1))
+ app.sync()
+ await process_frame
+ await process_frame
+ assert(app.battle_ui.results.visible and "Skirmish" in app.battle_ui.report.text)
+ app.rematch()
+ assert(match_game.s.deploy and !match_game.s.end)
+ app.return_lobby()
+ assert(app.screen=="local")
+ app.choose_faction(0)
+ app.practice_start()
+ var projector=match_game.s.units[3]
+ app.send("Select",projector.p)
+ app.choose("Arc")
+ app.hover=projector.p+Vector2i.RIGHT
+ var snapshot=match_game.s.duplicate(true)
+ var rs=match_game.rng.state
+ var prediction=app.Targeting.preview(match_game,projector,"Arc",app.hover)
+ assert(prediction.cells.size()==3 and prediction.lines.size()>=6)
+ assert(match_game.s==snapshot and match_game.rng.state==rs)
+ app.send("Arc",app.hover)
+ assert(projector.dealt>0 and match_game.s.log.size()>6)
+ app.battle_ui.toggle.pressed.emit()
+ await process_frame
+ assert(app.battle_ui.expanded)
+ app.practice_start()
+ var surgeon=match_game.s.units[5]
+ app.send("Select",surgeon.p)
+ app.send("Heal",match_game.s.units[0].p)
+ assert(surgeon.restored>0)
+ print("Presentation checks passed")
  print("Practice scenarios passed")
  print("All seven battlefield sizes fit the initial viewport")
  quit()

@@ -1,0 +1,165 @@
+extends RefCounted
+const Effects=preload("res://effects.gd")
+var details
+var record
+var toggle
+var results
+var report
+var rematch
+var expanded=false
+var last_rev=-1
+var last_text=""
+var flash
+var last_events=0
+
+func box(parent,font):
+ var node=RichTextLabel.new()
+ parent.add_child(node)
+ node.add_theme_font_size_override("normal_font_size",font)
+ node.add_theme_color_override("default_color",Color("e3e7dc"))
+ node.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+ node.selection_enabled=true
+ node.focus_mode=Control.FOCUS_ALL
+ var bg=StyleBoxFlat.new()
+ bg.bg_color=Color("1c292d")
+ bg.set_content_margin_all(8)
+ node.add_theme_stylebox_override("normal",bg)
+ return node
+
+func build(app):
+ expanded=app.prefs.values.Record==1
+ last_rev=-1
+ last_events=0
+ last_text=""
+ var fs=17+3*app.prefs.values["Battle text"]
+ details=box(app.panel,fs)
+ record=box(app.panel,fs-1)
+ toggle=app.btn("Battle record",0,0,294,func():
+  expanded=!expanded
+  last_rev=-1
+  app.queue_redraw())
+ toggle.set_meta("hud",true)
+ flash=ColorRect.new()
+ flash.color=Color("d6bd83")
+ flash.mouse_filter=Control.MOUSE_FILTER_IGNORE
+ app.panel.add_child(flash)
+ results=Panel.new()
+ results.size=Vector2(1310,786)
+ results.position=Vector2(65,57)
+ var bg=StyleBoxFlat.new()
+ bg.bg_color=Color("10191c")
+ bg.border_color=Color("d6bd83")
+ bg.set_border_width_all(2)
+ results.add_theme_stylebox_override("panel",bg)
+ app.panel.add_child(results)
+ report=box(results,fs+2)
+ report.position=Vector2(40,36)
+ report.size=Vector2(1230,630)
+ rematch=button("Rematch",50,app.rematch)
+ button("Return to lobby",470,app.return_lobby)
+ button("Main menu",890,app.menu)
+ hide_all()
+
+func button(title,x,cb):
+ var b=Button.new()
+ b.text=title
+ b.position=Vector2(x,696)
+ b.size=Vector2(365,56)
+ b.pressed.connect(cb)
+ results.add_child(b)
+ return b
+
+func hide_all():
+ for c in [details,record,toggle,results,flash]:c.hide()
+
+static func summary(g):
+ var s=g.s
+ var title="Draw" if s.winner<0 else "P%d • %s wins"%[s.winner+1,g.N[s.fs[s.winner]]]
+ var rows=[title,"","%s victory condition   /   Round %d"%[s.result,s.round],""]
+ var best=0
+ var mvp="No combat recorded"
+ for i in s.n:
+  var total=[0,0,0,0,0]
+  for u in s.units:
+   if u.i!=i:continue
+   var score=u.dealt+u.restored+5*u.kills
+   if score>best:
+    best=score
+    mvp="P%d • %s (unit %d)"%[i+1,u.name,1+s.units.find(u)%s.army]
+   var stats=[u.kills,u.losses,u.dealt,u.taken,u.restored]
+   for j in 5:total[j]+=stats[j]
+  rows.append("P%d   %s     /     "%[i+1,g.N[s.fs[i]]]+"%d kills    %d losses    %d dealt    %d taken    %d healed"%total)
+ rows.append("")
+ rows.append("MVP   /   "+mvp)
+ rows.append("Score = damage dealt + health restored + 5 per elimination")
+ return "\n".join(rows)
+
+func refresh(app,u,prediction):
+ var g=app.game
+ var s=g.s
+ if s.deploy:
+  hide_all()
+  return
+ if s.end:
+  hide_all()
+  results.show()
+  if last_rev!=s.rev or !report.text:report.text=summary(g)
+  rematch.disabled=app.net==2
+  rematch.text="Waiting for host" if app.net==2 else "Rematch"
+  last_rev=s.rev
+  return
+ results.hide()
+ var area=app.field()
+ var x=area.end.x+14
+ var y=area.position.y+12
+ var h=area.size.y-24
+ var split=0 if expanded else floori(h*0.64)
+ details.visible=!expanded
+ details.position=Vector2(x,y)
+ details.size=Vector2(310,maxi(1,split-6))
+ var lines=["Choose a ready unit" if !u else (app.action if app.aiming else "Selected")+"  /  "+u.name]
+ if prediction.lines:
+  lines.append_array(prediction.lines)
+  lines.append("Esc cancels targeting")
+ var target=g.at(app.hover)
+ var inspected=target if target and target.h else u
+ if inspected:
+  var a=inspected
+  lines.append("P%d  •  %s"%[a.i+1,a.name])
+  lines.append("%s   %d/%d HP   %d MP"%[g.R[a.k],a.h,a.max,g.movement_left(a)])
+  var base=g.ATTACK_BASE[a.k]
+  lines.append("Attack %s   •   Range %s"%[[str(base),"%d–%d"%[base-1,base+1],g.dice_profile(a.k)][s.mode],"1–3" if a.k==1 else "1"])
+  var tags=Effects.describe(g,a)
+  for symbol in tags:lines.append(symbol+"   "+tags[symbol])
+  lines.append(a.help)
+ if s.tiles.has(app.hover):
+  var tile=s.tiles[app.hover]
+  if tile.owner>=0:lines.append("P%d objective • "%(tile.owner+1)+("spent" if tile.spent else "ready"))
+  elif tile.terrain:lines.append("Hazard • 1d4" if tile.terrain=="!" else "Mire • 2 MP")
+ if u:
+  lines.append(("Melee or Arc" if u.atk else "Melee and Arc spent") if u.name=="Vitriol Projector" else ("Attack ready" if u.atk else "Attack spent"))
+  if u.k in [2,4,5]:lines.append("Action ready" if u.act else "Action spent")
+  lines.append("Free selection" if s.preview else "Activation committed")
+ else:lines.append("G Infantry   R Ranger   M Medic\nH Heavy   C Captain   S Specialist\nWheel zoom   /   Right-drag pan")
+ var copy="\n".join(lines)
+ if copy!=last_text:
+  details.text=copy
+  details.scroll_to_line(0)
+  last_text=copy
+ toggle.show()
+ toggle.text="Collapse record" if expanded else "Battle record   +"
+ toggle.position=Vector2(x,y+split)
+ record.show()
+ record.position=Vector2(x,y+split+50)
+ record.size=Vector2(310,h-split-50)
+ if last_rev!=s.rev:
+  record.text="\n\n".join(s.log if expanded else s.log.slice(0,6))
+  record.scroll_to_line(0)
+  last_rev=s.rev
+  if s.events!=last_events and app.prefs.values.Feedback<2:
+   flash.position=record.position
+   flash.size=Vector2(310,3)
+   flash.show()
+   flash.modulate.a=1
+   flash.create_tween().tween_property(flash,"modulate:a",0.0,[0.65,0.22][app.prefs.values.Feedback])
+  last_events=s.events

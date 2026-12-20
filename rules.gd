@@ -1,28 +1,11 @@
 extends RefCounted
 const Layout = preload("res://map_layout.gd")
-const N=["Verdigris Crucible","Ossuary Dominion","Ivory Inquisition","Hollow Court","Ashen Covenant","Ironbound","Thorn Communion","Veilborn","Gallows Company"]
-const R=["Grunt","Ranger","Healer","Heavy","Captain","Specialist"]
-const F=[
-"Crucible Warder|Venom Slinger|Flesh Alchemist|Vitriol Projector|Grand Artificer|Siege Engineer",
-"Sepulchral Legionary|Marrow Archer|Gravebinder|Cinderforged Behemoth|Death Praetor|Tomb Herald",
-"Penitent Knight|Divine Marksman|Sacred Confessor|Cathedral Sentinel|High Inquisitor|Standard Bearer",
-"Blood Thrall|Blood Hexer|Sanguine Priest|Crimson Abomination|Hollow Monarch|Blood Harvester",
-"Rune Acolyte|Void Caster|Soul Weaver|Rift Horror|Archmagister|Rift Adept",
-"Iron Husk|Bolt Automaton|Forge Keeper|Siege Colossus|Iron Sovereign|Armoursmith",
-"Rootbound Stalker|Thornspitter|Mycelial Shepherd|Ancient Entombed|Rotfather|Briar Warden",
-"Wraithblade|Soul Hunter|Soul Lantern|Dread Spectre|Forgotten King|Shadow Walker",
-"Company Guard|Gallows Arbalist|Field Surgeon|Iron Executioner|Huntsmaster|Pathfinder"]
+const Data=preload("res://factions.gd")
+const N=Data.N
+const R=Data.R
+const F=Data.F
+const HELP=Data.HELP
 const D=[Vector2i.RIGHT,Vector2i.DOWN,Vector2i(-1,1),Vector2i.LEFT,Vector2i.UP,Vector2i(1,-1)]
-const HELP=[
-["Cleanse kills","Venom","Save adjacent ally by choice at 1 HP once","Arc hits three adjacent hexes","Armour +1","Grant cover"],
-["Evade after hit by choice","Marrow","Raise fallen Legionary at 3 HP","Push or pin on collision","Damage +1","Clear pin and grant +1 MP"],
-["Paired knights gain +1","Divine","Group heal","Adjacent allies resist 1","Damage +2","Grant +1 attack"],
-["Heal 2 on kill","Blood","Trade 2 HP to heal 4","Enraged +2 below 6 HP","Drain 2 on hit","Trade 2 HP to heal 4"],
-["Slow on hit","Void","Swap with ally","Pull at range 2","Create hazard","Blink to empty hex"],
-["Anchored","Bolt","Full repair","Ignore cover","Speed +2","Grant armour"],
-["Slow on hit","Thorn","Group heal","Pull at range 2","Create mire","Create mire"],
-["Phase through a unit","Soul","Swap with ally","Slow by 2","Speed +2","Blink to empty hex"],
-["Company infantry","Slow on hit","Heal 5","Retaliate for 2","Damage +1","Mark enemy +1 damage"]]
 var s={}
 var rng=RandomNumberGenerator.new()
 func hex(c,r): return Vector2i(c-floori(r/2.0),r)
@@ -36,6 +19,10 @@ func start(fs,size,mode,b,config={}):
  var height=layout.dimensions.y
  s={"units":[],"tiles":{},"round":1,"turn":0,"first":0,"sel":-1,"rev":0,"mode":mode,"n":n,"w":w,"height":height,"end":"","log":[],"passed":[],"hp":[],"fs":fs}
  s.practice=false
+ s.result=""
+ s.winner=-1
+ s.breaker=b
+ s.events=0
  s.preview=false
  s.cap=int(config.get("cap",n+6+int(size==9)*2))
  s.control=config.get("control",true)
@@ -84,30 +71,43 @@ func start(fs,size,mode,b,config={}):
   for j in size:
    var k=[0,0,0,3,4,2,0,5,1][j]
    if f==8 and k==0:k=1
-   var h=[6,5,6,10,12,5][k]
-   if f==5 and k in [0,3]:h+=1 if k==0 else 2
-   if f==7 and k in [0,3]:h-=1
-   var m=[3,3,2,2,3,3][k]
-   if f==5 and k in [0,3,4]:m-=1
-   if f==7 or (f==8 and k==2):m+=1
-   var name=F[f].split("|")[k]
-   var skill=HELP[f][k]
-   if k==1:skill="Range 1–3 • firing locks movement. "+skill
-   if f==0 and k==3 and b:
-    name="Crucible Breaker"
-    skill="+1 after moving two steps"
-    m=3
+   var profile=Data.profile(f,k,b)
+   var h=profile.hp
+   var m=profile.mp
+   var name=profile.name
+   var skill=profile.help
    var spawn=layout.spawns[i][j]
    var p=hex(spawn.x,spawn.y)
    s.hp[i]+=h
-   s.units.append({"p":p,"i":i,"k":k,"f":f,"name":name,"help":skill,"h":h,"max":h,"m":m,"mp":m,"atk":true,"act":true,"done":false,"once":true,"react":true,"pin":false,"dead":false,"slow":0,"speed":0,"arm":0,"power":0,"mark":0,"drain":false,"cover":false,"bonus":0,"steps":0})
+   s.units.append({"kills":0,"losses":0,"dealt":0,"taken":0,"restored":0,"p":p,"i":i,"k":k,"f":f,"name":name,"help":skill,"h":h,"max":h,"m":m,"mp":m,"atk":true,"act":true,"done":false,"once":true,"react":true,"pin":false,"dead":false,"slow":0,"speed":0,"arm":0,"power":0,"mark":0,"drain":false,"cover":false,"bonus":0,"steps":0})
 func at(p):
  for u in s.units:
   if u.p==p and (u.h>0 or u.dead):return u
  return {}
 func note(t):
- s.log.push_front(t)
- s.log.resize(mini(6,s.log.size()))
+ s.events+=1
+ s.log.push_front("R%d  %s"%[s.round,t])
+ if s.log.size()>300:s.log.pop_back()
+
+func restore(source,target,amount):
+ var actual=mini(target.max-target.h,amount)
+ target.h+=actual
+ source.restored+=actual
+ if actual:note("%s healed %s +%d"%[source.name,target.name,actual])
+
+func damage_after(u,d,raw,up):
+ if raw:return d
+ d=maxi(0,d-int(u.get("brace",false)))+u.mark
+ if u.cover or s.tiles[u.p].owner>=0:d=floori(d/2.0)+int(up and d%2==1)
+ return maxi(0,d-u.arm-int(u.f==2 and not near(u,3).is_empty()))
+
+func attack_bonus(u):
+ var value=u.power
+ if u.f==2 and u.k==0 and near(u,0):value+=1
+ if u.f==3 and u.k==3 and u.h<=5:value+=2
+ if u.name=="Crucible Breaker" and u.steps>=2:value+=1
+ return value
+
 func roll(v):
  if s.mode==0:return v
  if s.mode==1:return rng.randi_range(v-1,v+1)
@@ -117,42 +117,49 @@ func near(u,k):
  for a in s.units:
   if a.h and a.i==u.i and a.k==k and dist(a.p,u.p)==1:return a
  return {}
-func hit(u,d,raw=false):
- if not raw:
-  if u.get("brace",false):
-   d=maxi(0,d-1)
-   u.brace=false
-  d+=u.mark
-  if u.cover or s.tiles[u.p].owner>=0:d=floori(d/2.0)+int(d%2==1 and rng.randi_range(1,4)>=3)
-  d=maxi(0,d-u.arm-int(u.f==2 and not near(u,3).is_empty()))
+func hit(u,d,raw=false,source={}):
+ var up=false
+ if !raw and (u.cover or s.tiles[u.p].owner>=0):
+  if (maxi(0,d-int(u.get("brace",false)))+u.mark)%2==1:up=rng.randi_range(1,4)>=3
+ var initial=d
+ d=damage_after(u,d,raw,up)
+ if !raw:u.brace=false
  var a=near(u,2)
  if d>=u.h and u.f==0 and a and a.once and not a.pin and s.round>1 and ask(u.i,"Save "+u.name,[u.p],true)!=null:
   d=u.h-1
   a.once=false
- u.h=maxi(0,u.h-d)
- note(u.name+" −"+str(d))
+  note(a.name+" saved "+u.name)
+ var actual=mini(u.h,d)
+ u.h-=actual
+ u.taken+=actual
+ if source:source.dealt+=actual
+ note("%s −%d HP  (%d incoming, %d left)"%[u.name,actual,initial,u.h])
  if !u.h:
+  u.losses+=1
+  if source and source.i!=u.i:source.kills+=1
+  note(u.name+" destroyed")
   release_hold(u)
   u.dead=true
   u.bonus=0
 func shift(u,p):
  release_hold(u)
  u.p=p
- if s.tiles[p].terrain=="!":hit(u,rng.randi_range(1,4),true)
+ if s.tiles[p].terrain=="!":
+  note(u.name+" on hazard")
+  hit(u,rng.randi_range(1,4),true)
 const ATTACK_BASE=[3,2,2,5,5,2]
 func dice_profile(k):
  var value=ATTACK_BASE[k]
  return "2d6" if value>=5 else ("1d4" if value==2 else "1d6")
 func strike(u,t,v):
- var d=roll(v)+u.power+u.bonus+int(v==4 and s.mode==2)*2
+ var rolled=roll(v)+int(v==4 and s.mode==2)*2
+ var d=rolled+attack_bonus(u)+u.bonus
+ note("%s → %s   %s %d + %d"%[u.name,t.name,"roll" if s.mode else "base",rolled,d-rolled])
  u.bonus=0
- if u.f==2 and u.k==0 and near(u,0):d+=1
- if u.f==3 and u.k==3 and u.h<=5:d+=2
- if u.name=="Crucible Breaker" and u.steps>=2:d+=1
  var old=t.h
- hit(t,d,u.f==5 and u.k==3)
+ hit(t,d,u.f==5 and u.k==3,u)
  if t.h==old:return
- if u.drain or (u.f==3 and u.k==0 and !t.h):u.h=mini(u.max,u.h+2)
+ if u.drain or (u.f==3 and u.k==0 and !t.h):restore(u,u,2)
  if !t.h:
   if u.f==0 and u.k==0:t.cleansed=true
   return
@@ -162,7 +169,7 @@ func strike(u,t,v):
   elif rng.randi_range(1,6)>=5:t.pin=true
  if (u.k==0 and u.f in [4,6]) or (u.k==1 and u.f==8) or (u.k==3 and u.f==7):t.slow=2 if u.k==3 else 1
  evade(t)
- if t.f==8 and t.k==3 and dist(u.p,t.p)==1:hit(u,2)
+ if t.f==8 and t.k==3 and dist(u.p,t.p)==1:hit(u,2,false,t)
 func evade(t):
  if t.h and t.f==1 and t.k==0 and t.react and !t.pin:
   var options=[]
@@ -171,6 +178,7 @@ func evade(t):
    if s.tiles.has(p) and !at(p):options.append(p)
   var dest=ask(t.i,"Evade",options,true)
   if dest!=null:
+   note(t.name+" evaded")
    t.react=false
    shift(t,dest)
 func cost(p):return 2 if s.tiles[p].owner>=0 or s.tiles[p].terrain=="~" else 1
@@ -242,20 +250,21 @@ func skill(u,t,p):
  elif u.k==2:
   match f:
    1:
-    t.h=3
+    restore(u,t,3)
+    note(u.name+" raised "+t.name)
     t.dead=false
     t.done=true
    2,6:
     for x in s.units:
-     if x.h and x.i==u.i and dist(x.p,p)==1:x.h=mini(x.h+3,x.max)
+     if x.h and x.i==u.i and dist(x.p,p)==1:restore(u,x,3)
    4,7:
     var old=u.p
     shift(u,t.p)
     shift(t,old)
    3:
     u.h-=2
-    t.h=mini(t.max,t.h+4)
-   _:t.h=mini(t.max,t.h+5) if f==8 else t.max
+    restore(u,t,4)
+   _:restore(u,t,5 if f==8 else t.max)
  elif f==6 or (u.k==4 and f==4):s.tiles[p].terrain="!" if f==4 else "~"
  elif u.k==4:
   for x in s.units:
@@ -274,7 +283,7 @@ func skill(u,t,p):
    2:t.power=1
    3:
     u.h-=2
-    t.h=mini(t.max,t.h+4)
+    restore(u,t,4)
    4,7:shift(u,p)
    5:t.arm=1
    8:t.mark=1
@@ -316,6 +325,8 @@ func resolve(a,p):
   var u=s.units[s.sel]
   if a!="End" and !legal(u,a,p):return false
   commit_unit(u)
+  if a!="End":
+   note("P%d • %s • %s"%[u.i+1,u.name,u.help if a=="Skill" else a])
   match a:
    "Brace":
     u.atk=false
@@ -335,7 +346,7 @@ func resolve(a,p):
     else:strike(u,t,ATTACK_BASE[u.k])
    "Heal":
     u.act=false
-    t.h=mini(t.max,t.h+rng.randi_range(1,4))
+    restore(u,t,rng.randi_range(1,4))
    "Skill":
     u.act=false
     if u.k==3:u.atk=false
@@ -364,6 +375,8 @@ func victory(limit):
  for u in s.units:
   if u.h:scores[u.i]=scores.get(u.i,0)+u.h
  if scores.size()>1 and !limit:return false
+ s.result="Time" if limit and scores.size()>1 else "Skirmish"
+ s.winner=-1
  var best=-1.0
  var survivors=-1
  s.end="Draw"
@@ -375,11 +388,16 @@ func victory(limit):
   if score>best or (score==best and alive>survivors):
    survivors=alive
    s.end="Player %d wins"%(i+1)
+   s.winner=i
    best=score
-  elif score==best and alive==survivors:s.end="Draw"
+  elif score==best and alive==survivors:
+   s.end="Draw"
+   s.winner=-1
  return true
 func finish(u):
- if u.h and s.tiles[u.p].terrain=="!":hit(u,rng.randi_range(1,4),true)
+ if u.h and s.tiles[u.p].terrain=="!":
+  note(u.name+" on hazard")
+  hit(u,rng.randi_range(1,4),true)
  u.done=true
  if victory(false):
   s.sel=-1
@@ -437,6 +455,8 @@ func checkpoint():
   s.control=false
   note("Objectives secured - Destroy the enemy")
  elif qualified.size()==1:
+  s.result="Objective"
+  s.winner=qualified[0]
   s.end="P%d wins by control"%(qualified[0]+1)
   return true
  return false
@@ -454,7 +474,7 @@ func reward(u):
   var target=ask(u.i,"Heal",wounded,false)
   if target!=null:
    var patient=at(target)
-   patient.h=patient.max if die>=5 else mini(patient.max,patient.h+rng.randi_range(1,6))
+   restore(u,patient,patient.max if die>=5 else rng.randi_range(1,6))
   elif wounded.is_empty():note("No eligible patient")
  if die>=5:
   var recipient=ask(u.i,"Grant attack bonus",allies,false)
