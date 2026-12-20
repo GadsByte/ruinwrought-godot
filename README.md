@@ -9,3 +9,5 @@ Select a ready unit and click highlighted tiles. Attack is melee for the Project
 Host via ENet UDP 24568 and join by reachable IP on a trusted network. The host sets armies. All peers need the same build. Disconnect ends the room. A conceding host must remain connected in FFA. No discovery, reconnect, private deployment, fog or bosses yet.
 
 Run godot --headless --editor --quit then godot --headless -s SCRIPT for gdd_test.gd, map_test.gd, smoke.gd and test.gd. Run bash check.sh for a two-peer localhost probe. For Windows install matching export templates and use the Windows Desktop preset.
+
+Before formations the host rolls each objective from 1–5. Duels use columns 3–7 on the far central row. Larger games use available central tiles near the seat's objective anchor. Each seat places one hazard per pass for two passes on open green tiles in the middle four rows. Deployment slots are reserved.

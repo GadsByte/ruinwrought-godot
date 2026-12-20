@@ -111,7 +111,7 @@ func menu(msg=""):
  screens.settings=panel.get_children().slice(start)
  start=panel.get_child_count()
  label("How to Play",94,84,900,75,46)
- label("Choose a formation or click a unit and a green tile to swap. Lock to continue.\n\nSelect a ready unit. Move before or after attacking and using a skill.\nEnd activation to pass. Click a green hex to react or choose Decline.\n\nEliminate all rivals or hold your own objective with one unit for three round ends.\nTime Victory compares remaining health as a share of starting health.\n\nUse the wheel to zoom and right drag to pan.",94,220,1260,480,23)
+ label("Place two hazards each on green tiles. Then choose a formation or click a unit and a green tile to swap. Lock to continue.\n\nSelect a ready unit. Move before or after attacking and using a skill.\nEnd activation to pass. Click a green hex to react or choose Decline.\n\nEliminate all rivals or hold your own objective with one unit for three round ends.\nTime Victory compares remaining health as a share of starting health.\n\nUse the wheel to zoom and right drag to pan.",94,220,1260,480,23)
  screens.help=panel.get_children().slice(start)
  start=panel.get_child_count()
  heading=label("",94,68,1100,78,46)
@@ -360,7 +360,7 @@ func _unhandled_input(e):
   queue_redraw()
  if e is InputEventMouseButton and e.pressed:
   if not Rect2(0,84,1100,706).has_point(e.position):return
-  if e.button_index==1:send("Place" if game.s.deploy else ("Choose" if game.s.pending else ("Select" if game.s.sel<0 else action)),hover)
+  if e.button_index==1:send("Hazard" if game.placing_hazards() else "Place" if game.s.deploy else ("Choose" if game.s.pending else ("Select" if game.s.sel<0 else action)),hover)
   elif e.button_index in [4,5]:zoom=clampf(zoom*(1.12 if e.button_index==4 else 0.89),0.7,4)
   queue_redraw()
 func ink(t,x,y,sz=18,col="e3e7dc"):
@@ -369,7 +369,7 @@ func _draw():
  var s=game.s
  if !s:return
  for child in panel.get_children():
-  if child is Button and child.text!="Leave":child.visible=child.has_meta("deploy")==s.deploy
+  if child is Button and child.text!="Leave":child.visible=!game.placing_hazards() and child.has_meta("deploy")==s.deploy
  var u=s.units[s.sel] if s.sel>=0 else {}
  var r=radius()
  for p in s.tiles:
@@ -380,7 +380,9 @@ func _draw():
   var c="374648" if (p.x+p.y)%2 else "304044"
   if tile.terrain:c="854935" if tile.terrain=="!" else "665571"
   if tile.owner>=0:c="806839"
-  if s.deploy:
+  if game.placing_hazards():
+   if game.hazard_legal(p):c="487d69"
+  elif s.deploy:
    if Vector2i(p.x+floori(p.y/2.0),p.y) in game.Layout.layout(s.n).spawns[game.actor()]:c="487d69"
    if s.placing>=0 and s.units[s.placing].p==p:c="c68a45"
   elif s.pending:
@@ -415,7 +417,17 @@ func _draw():
  draw_rect(Rect2(1100,84,340,706),Color("1c292d"))
  ink("R U I N W R O U G H T",42,51,23,"e1c58d")
  ink("R %d / %s"%[s.round,str(s.cap) if s.cap else "∞"],398,51,21)
- if s.deploy:
+ if game.placing_hazards():
+  ink("P%d   •   Place hazard %d of 2"%[game.actor()+1,1+floori(float(s.hazard_step)/s.n)],530,51,22,colors[game.actor()])
+  ink("HAZARD PLACEMENT",1120,140,21,"e1c58d")
+  ink("Choose a green hex in the",1120,195)
+  ink("middle four rows.",1120,224)
+  ink("Objective rolls",1120,305,19,"e1c58d")
+  for i in s.rolls.size():ink("P%d    •    %d"%[i+1,s.rolls[i]],1120,345+i*34,18,colors[i])
+  if net and game.actor()!=me:ink("Waiting for P%d"%(game.actor()+1),1120,685)
+  ink("Formations follow hazard placement",54,840,20)
+  return
+ elif s.deploy:
   ink("P%d • Pick preset or click unit then green tile • Lock"%(game.actor()+1),530,51,18)
  elif s.pending:
   ink("P%d • %s • click green hex%s"%[game.actor()+1,s.pending.title,("  %ds"%ceili(timer)) if net and s.pending.optional else ""],545,51,18,colors[game.actor()])

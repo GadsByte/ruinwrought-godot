@@ -27,6 +27,19 @@ func run():
    app.board.tile(p,v,r,"aaaaaa")
   assert(app.board.tiles.size()==state.w*state.height)
   assert(state.deploy)
+  assert(state.rolls.size()==n)
+  var objectives=0
+  for p in state.tiles:
+   if state.tiles[p].owner>=0:objectives+=1
+   assert(state.tiles[p].terrain=="")
+  assert(objectives==n)
+  for j in range(2*n):
+   assert(app.game.actor()==j%n)
+   for p in state.tiles:
+    if app.game.hazard_legal(p):
+     app.send("Hazard",p)
+     break
+  assert(state.hazard_step==2*n)
   for seat in n:app.send("Lock",Vector2i.ZERO)
   assert(!state.deploy)
   var first=state.turn

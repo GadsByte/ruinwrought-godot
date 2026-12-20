@@ -39,6 +39,8 @@ func start(fs,size,mode,b,config={}):
  s.control=config.get("control",true)
  s.seconds=config.get("seconds",30)
  s.deploy=config.get("deploy",false)
+ s.hazard_step=0
+ s.rolls=[]
  s.placing=-1
  s.locked=[]
  s.army=size
@@ -67,10 +69,14 @@ func start(fs,size,mode,b,config={}):
  s.turn=s.first
  for r in height:
   for c in w:
-   s.tiles[hex(c,r)]={"terrain":"!" if Vector2i(c,r) in layout.hazards else "","owner":-1,"spent":false}
+   s.tiles[hex(c,r)]={"terrain":"!" if !s.deploy and Vector2i(c,r) in layout.hazards else "","owner":-1,"spent":false}
  for i in n:
   var f=fs[i]
   var obj_pos=layout.objectives[i]
+  if s.deploy:
+   var roll=rng.randi_range(1,5)
+   s.rolls.append(roll)
+   obj_pos=objective_cell(layout,i,roll)
   s.tiles[hex(obj_pos.x,obj_pos.y)].owner=i
   s.hp.append(0)
   for j in size:
@@ -475,12 +481,56 @@ func formation(a,p):
  s.rev+=1
  return true
 
+func objective_cell(layout,seat,roll):
+ var anchor=layout.objectives[seat]
+ if s.n==2:return Vector2i(roll+1,anchor.y)
+ # Reserve future anchors so a roll cannot block another seat.
+ var candidates=[]
+ for row in range(s.height/2-2,s.height/2+2):
+  for col in range((s.w-5)/2,(s.w-5)/2+5):
+   var cell=Vector2i(col,row)
+   if cell!=anchor and cell in layout.objectives:continue
+   var p=hex(col,row)
+   if s.tiles[p].owner>=0:continue
+   var own=999
+   var enemy=999
+   for i in s.n:
+    for q in layout.spawns[i]:
+     var distance=dist(p,hex(q.x,q.y))
+     if i==seat:own=mini(own,distance)
+     else:enemy=mini(enemy,distance)
+   if enemy<own and enemy>=3:candidates.append(cell)
+ var origin=hex(anchor.x,anchor.y)
+ candidates.sort_custom(func(a,b):return dist(origin,hex(a.x,a.y))<dist(origin,hex(b.x,b.y)))
+ if candidates.is_empty():return anchor
+ return candidates[(roll-1)%mini(5,candidates.size())]
+
+func placing_hazards():
+ return s.deploy and s.hazard_step<2*s.n
+
+func hazard_legal(p):
+ if !placing_hazards() or !s.tiles.has(p):return false
+ if p.y<s.height/2-2 or p.y>=s.height/2+2:return false
+ var tile=s.tiles[p]
+ if tile.owner>=0 or tile.terrain!="" or at(p):return false
+ var offset=Vector2i(p.x+floori(p.y/2.0),p.y)
+ for zone in Layout.layout(s.n).spawns:
+  if offset in zone:return false
+ return true
+
 func actor():
+ if placing_hazards():return s.hazard_step%s.n
  if s.deploy:return s.locked.size()
  return s.turn if !s.pending else s.pending.seat
 
 func play(a,p):
  if s.end:return false
+ if placing_hazards():
+  if a!="Hazard" or !hazard_legal(p):return false
+  s.tiles[p].terrain="!"
+  s.hazard_step+=1
+  s.rev+=1
+  return true
  if s.deploy:return formation(a,p)
  if s.pending:
   if a=="Choose" and p in s.pending.options:interrupted[2].append(p)
