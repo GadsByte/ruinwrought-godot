@@ -45,6 +45,8 @@ func render(view,s,u,r,prediction):
   var c="374648" if (p.x+p.y)%2 else "304044"
   if tile.terrain:c="854935" if tile.terrain=="!" else "665571"
   if tile.owner>=0:c="806839"
+  if s.has("titan") and p in s.body:c="785338"
+  if s.has("titan") and p in s.danger:c="8a3937"
   if game.placing_hazards():
    if game.hazard_legal(p):c="487d69"
   elif s.deploy:
@@ -62,6 +64,11 @@ func render(view,s,u,r,prediction):
   if p==view.hover or (u and u.p==p):
    poly.append(poly[0])
    view.draw_polyline(poly,Color.WHITE,2)
+  if s.has("titan") and p in s.body:
+   view.draw_arc(v,r*.72,0,TAU,30,Color("dbb888"),2,true)
+   if p==s.titan.p:
+    var size=clampi(int(r*.52),12,44)
+    view.ink("T",v.x-size*.32,v.y+size*.34,size,"ffdc93")
   if tile.owner>=0:
    var objective_color=Color(view.colors[tile.owner])
    if tile.spent:objective_color=objective_color.darkened(0.5)

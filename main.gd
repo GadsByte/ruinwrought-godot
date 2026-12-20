@@ -104,6 +104,7 @@ func menu(msg=""):
  var start=panel.get_child_count()
  label("R U I N W R O U G H T",90,48,1100,90,52).modulate=Color("e1c58d")
  label("THE WORLD ENDED.    THE WAR DID NOT.",94,140,900,40)
+ btn("Boss Hunts",94,222,370,func():navigate("hunts")).modulate=Color("e1c58d")
  btn("Local Play",94,284,370,func():navigate("local"))
  btn("Online Play",94,346,370,func():navigate("online"))
  btn("Factions",94,408,370,open_guide)
@@ -111,6 +112,21 @@ func menu(msg=""):
  btn("How to Play",94,550,370,func():navigate("help"))
  btn("Quit",94,612,370,func():get_tree().quit())
  screens.title=panel.get_children().slice(start)
+ start=panel.get_child_count()
+ label("B O S S   H U N T S     /     S O L O",94,68,900,44,21).modulate=Color("e1c58d")
+ label("The Entombed Titan",94,122,1100,80,48)
+ label("Destroy the Titan before your last unit falls.",94,214,1100,44,24)
+ label("YOUR WARBAND",94,310,440,42).modulate=Color("83dbc1")
+ hunt_faction=opt(game.N,94,372,hunt_index)
+ hunt_faction.size.x=395
+ hunt_size=opt(["Standard   /   6 units   /   60 boss HP","Expanded   /   9 units   /   90 boss HP"],94,436,hunt_format)
+ hunt_size.size.x=395
+ label("Offline   •   Classic dice   •   No round limit",94,506,480,44,17)
+ label("ATTACKS   /   END OF ROUND",584,310,700,42).modulate=Color("e1c58d")
+ label("Earthshatter   •   1d6 on the ring around its body\nCleave   •   2d6 along three rays\nFalling Ruin   •   1d6 on four hexes",584,368,764,130,21)
+ label("Move off the numbered hexes before your last unit finishes.\nThe Titan strikes in number order. Brace to reduce a hit.\nAttack any bronze hex. All seven share one health pool.\nThe Titan cannot be pushed, pulled, pinned or slowed.",584,522,790,146,19)
+ btn("Deploy warband",962,770,365,start_hunt)
+ screens.hunts=panel.get_children().slice(start)
  start=panel.get_child_count()
  label("Online Play",94,84,900,75,46)
  btn("Host Game",94,284,370,func():navigate("host"))
@@ -313,7 +329,7 @@ func hud():
   if game.s.fs[0] in [0,1]:btn("Try reaction",0,0,155,practice_example).tooltip_text="Reset the scenario and trigger a reaction"
   btn("Factions",0,0,130,open_guide)
  else:
-  btn("Delay",0,0,110,delay)
+  if !game.s.has("titan"):btn("Delay",0,0,110,delay)
   concede_button=btn("Concede",0,0,130,confirm_concede)
   btn("Leave",0,0,110,menu)
 
@@ -425,9 +441,31 @@ func finish():
  send("End",Vector2i.ZERO)
 func sync():
  network.sync()
+var hunt_faction
+var hunt_size
+var hunt_index=0
+var hunt_format=0
+
+func start_hunt():
+ hunt_index=hunt_faction.selected
+ hunt_format=hunt_size.selected
+ retry_hunt()
+
+func retry_hunt():
+ game.Titan.setup(game,hunt_index,6 if hunt_format==0 else 9)
+ hover=Vector2i(-100,-100)
+ hud()
+
 func rematch():
+ if game.s.has("titan"):
+  retry_hunt()
+  return
  matches.replay(self)
 func return_lobby():
+ if game.s.has("titan"):
+  menu()
+  navigate("hunts")
+  return
  matches.lobby(self)
 func send(a,p):
  if net and me!=game.actor() and a!="Concede":return
@@ -554,8 +592,12 @@ func _draw():
  elif s.pending:
   hud_text("P%d • %s • click green hex%s"%[game.actor()+1,s.pending.title,("  %ds"%ceili(timer)) if net and s.pending.optional else ""],545,51,18,colors[game.actor()])
  else:hud_text(s.end if s.end else "P%d   %s"%[s.turn+1,game.N[s.fs[s.turn]]],600,51,22,colors[s.turn])
- hud_text("Test Battle" if s.practice else "Hotseat" if !net else "You • P%d"%(me+1),1200,51)
+ hud_text("Boss Hunt" if s.has("titan") else "Test Battle" if s.practice else "Hotseat" if !net else "You • P%d"%(me+1),1200,51)
  if s.deploy:
+  if s.has("titan"):
+   hud_text("Entombed Titan • %d HP"%s.titan.h,1120,208,20,"e1c58d")
+   hud_text("Attack any bronze hex.",1120,246)
+   hud_text("Lock to see the first warning.",1120,280)
   hud_text("DEPLOYMENT   P%d"%(game.actor()+1),1120,130,20,"e1c58d")
   hud_text("Choose a preset or rearrange",1120,425,17)
   hud_text("units on the green tiles.",1120,450,17)

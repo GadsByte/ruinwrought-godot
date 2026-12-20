@@ -1,4 +1,5 @@
 extends RefCounted
+const Titan=preload("res://titan.gd")
 const Layout = preload("res://map_layout.gd")
 const Data=preload("res://factions.gd")
 const N=Data.N
@@ -81,6 +82,7 @@ func start(fs,size,mode,b,config={}):
    s.hp[i]+=h
    s.units.append({"kills":0,"losses":0,"dealt":0,"taken":0,"restored":0,"p":p,"i":i,"k":k,"f":f,"name":name,"help":skill,"h":h,"max":h,"m":m,"mp":m,"atk":true,"act":true,"done":false,"once":true,"react":true,"pin":false,"dead":false,"slow":0,"speed":0,"arm":0,"power":0,"mark":0,"drain":false,"cover":false,"bonus":0,"steps":0})
 func at(p):
+ if s.has("titan") and p in s.body:return s.titan
  for u in s.units:
   if u.p==p and (u.h>0 or u.dead):return u
  return {}
@@ -160,6 +162,9 @@ func strike(u,t,v):
  var old=t.h
  hit(t,d,u.f==5 and u.k==3,u)
  if t.h==old:return
+ if t.get("boss",false):
+  if u.drain:restore(u,u,2)
+  return
  if u.drain or (u.f==3 and u.k==0 and !t.h):restore(u,u,2)
  if !t.h:
   if u.f==0 and u.k==0:t.cleansed=true
@@ -240,7 +245,7 @@ func legal(u,a,p):
     2,6:return d==0
     4,7:return ally and d==1
     _:return ally and d==1 and t.h<t.max and (f!=3 or u.h>2)
-  3:return u.atk and f in [4,6] and enemy and d==2 and (p-u.p)==((p-u.p)/2)*2 and !at(u.p+(p-u.p)/2)
+  3:return u.atk and f in [4,6] and enemy and !t.get("boss",false) and d==2 and (p-u.p)==((p-u.p)/2)*2 and !at(u.p+(p-u.p)/2)
   4,5:
    if f==6 or (f==4 and u.k==4):return !t and d<=2 and s.tiles[p].owner<0 and !s.tiles[p].terrain
    if u.k==4:return d==0
@@ -295,7 +300,7 @@ func skill(u,t,p):
 func resolve(a,p):
  if s.end or !s.tiles.has(p):return false
  var t=at(p)
- if s.practice and a=="Delay":return false
+ if (s.practice or s.has("titan")) and a=="Delay":return false
  if s.practice and a=="Example":
   if s.fs[0]>1 or s.sel>=0 or s.example_used:return false
   s.example_used=true
@@ -346,8 +351,11 @@ func resolve(a,p):
     if a=="Arc":
      var i=D.find(p-u.p)
      var targets=[t,at(u.p+D[(i+1)%6]),at(u.p+D[(i+5)%6])]
+     var struck=[]
      for x in targets:
-      if x and x.h and x.i!=u.i:strike(u,x,4 if x==t else 2)
+      if x and x.h and x.i!=u.i and x not in struck:
+       struck.append(x)
+       strike(u,x,4 if x==t else 2)
     else:strike(u,t,ATTACK_BASE[u.k])
    "Heal":
     u.act=false
@@ -365,6 +373,9 @@ func resolve(a,p):
  s.rev+=1
  return true
 func available(u):
+ if s.has("titan"):
+  for p in s.body:
+   if legal(u,"Attack",p) or legal(u,"Skill",p):return true
  if legal(u,"Brace",u.p) or legal(u,"Claim",u.p) or legal(u,"Heal",u.p) or legal(u,"Skill",u.p):return true
  for e in D:
   if legal(u,"Arc",u.p+e) or legal(u,"Move",u.p+e) or legal(u,"Move",u.p+e*2):return true
@@ -375,6 +386,7 @@ func available(u):
    if legal(u,"Skill",p):return true
  return false
 func victory(limit):
+ if s.has("titan"):return Titan.finished(self)
  if s.practice:return false
  var scores={}
  for u in s.units:
@@ -415,6 +427,7 @@ func advance():
   s.turn=next_seat(s.turn)
   for x in s.units:
    if x.h and !x.done and x.i==s.turn:return
+ if s.has("titan"):Titan.resolve(self)
  if checkpoint() or victory(s.cap>0 and s.round>=s.cap):return
  s.round+=1
  note("New round")
@@ -432,6 +445,9 @@ func advance():
   x.power=0
   x.speed=0
   x.drain=false
+ if s.has("titan"):
+  s.titan.mark=0
+  Titan.warn(self)
  for j in s.n:
   s.first=next_seat(s.first)
   for x in s.units:
@@ -440,7 +456,7 @@ func advance():
     return
 
 func next_seat(i):
- if s.practice:return 0
+ if s.practice or s.has("titan"):return 0
  return s.order[(s.order.find(i)+1)%s.n]
 
 func release_hold(u):
@@ -511,6 +527,9 @@ func formation(a,p):
  if a=="Lock":
   s.locked.append(seat)
   s.deploy=s.locked.size()<s.n
+  if s.has("titan"):
+   s.deploy=false
+   Titan.warn(self)
   s.placing=-1
  elif a in ["Line","Guard","Flank"]:
   var indices=range(s.army)
@@ -618,6 +637,14 @@ func play(a,p):
 func concede(seat):
  if s.practice:return false
  if s.end or s.deploy:return false
+ if s.has("titan"):
+  s.pending={}
+  s.sel=-1
+  s.end="Hunt abandoned"
+  s.danger=[]
+  s.rev+=1
+  note(s.end)
+  return true
  var found=false
  for u in s.units:
   if u.i==seat and u.h:

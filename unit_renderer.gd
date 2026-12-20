@@ -22,3 +22,15 @@ static func render(view,s,r):
     view.draw_rect(Rect2(at-Vector2(3,fs),Vector2(fs*symbols.length()+5,fs+4)),Color("10191c"))
     view.ink(symbols,at.x,at.y,fs,"ffdc8c")
   elif x.dead:view.ink("†",v.x-4,v.y,22)
+
+ # Draw warnings after tokens so occupied danger cells remain legible.
+ if s.has("titan"):
+  for i in s.danger.size():
+   var v=view.pos(s.danger[i])
+   var outline=PackedVector2Array()
+   for j in 7:outline.append(v+Vector2.UP.rotated(j*PI/3)*(r-5))
+   view.draw_polyline(outline,Color("ff8367"),3,true)
+   var marker=v+Vector2(-.49,-.47)*r
+   var font=clampi(int(r*.32),12,21)
+   view.draw_circle(marker,font*.84,Color("851e20"))
+   view.ink(str(i+1),marker.x-font*(.6 if i>=9 else .31),marker.y+font*.35,font,"ffffff")

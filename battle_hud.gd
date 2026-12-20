@@ -98,7 +98,7 @@ func build(app):
  report.position=Vector2(40,36)
  report.size=Vector2(1230,630)
  rematch=button("Rematch",50,app.rematch)
- button("Return to lobby",470,app.return_lobby)
+ button("Change warband" if app.game.s.has("titan") else "Return to lobby",470,app.return_lobby)
  button("Main menu",890,app.menu)
  hide_all()
 
@@ -115,6 +115,7 @@ func hide_all():
  for c in [hint,details,record,toggle,results,flash]:c.hide()
 
 static func summary(g):
+ if g.s.has("titan"):return g.Titan.report(g)
  var s=g.s
  var title="Draw" if s.winner<0 else "P%d • %s wins"%[s.winner+1,g.N[s.fs[s.winner]]]
  var rows=[title,"","%s victory condition   /   Round %d"%[s.result,s.round],""]
@@ -147,7 +148,7 @@ func refresh(app,u,prediction):
   results.show()
   if last_rev!=s.rev or !report.text:report.text=summary(g)
   rematch.disabled=app.net==2
-  rematch.text="Waiting for host" if app.net==2 else "Rematch"
+  rematch.text="Retry" if s.has("titan") else "Waiting for host" if app.net==2 else "Rematch"
   last_rev=s.rev
   return
  results.hide()
@@ -155,6 +156,17 @@ func refresh(app,u,prediction):
  var x=area.end.x+14
  var y=area.position.y+12
  var h=area.size.y-24
+ if s.has("titan"):
+  var at_risk=0
+  for unit in s.units:
+   if unit.h and unit.p in s.danger:at_risk+=1
+  app.ink("ENTOMBED TITAN    %d / %d HP"%[s.titan.h,s.titan.max],x+6,y+20,17,"efce94")
+  app.draw_rect(Rect2(x+6,y+32,290,6),Color("503531"))
+  app.draw_rect(Rect2(x+6,y+32,290.0*s.titan.h/s.titan.max,6),Color("ec916f"))
+  app.ink("%s   •   %dd6"%[s.pattern,s.dice],x+6,y+64,20,"ffa68a")
+  app.ink("Round end   /   %d threatened"%at_risk,x+6,y+90,17)
+  h-=106
+  y+=106
  var compact=!expanded or app.aiming
  var split=floori(h*0.64) if compact else 0
  details.visible=compact
@@ -166,7 +178,12 @@ func refresh(app,u,prediction):
   lines.append("Esc cancels targeting")
  var target=g.at(app.hover)
  var inspected=target if target and target.h else u
- if inspected:
+ if s.has("titan") and app.hover in s.danger:
+  lines.append("Impact %d • %dd6 at round end"%[1+s.danger.find(app.hover),s.dice])
+ if inspected.get("boss",false):
+  lines.append(inspected.help)
+  if inspected.mark:lines.append("Marked • +1 incoming damage")
+ elif inspected:
   var a=inspected
   lines.append("P%d  •  %s"%[a.i+1,a.name])
   lines.append("%s   %d/%d HP   %d MP"%[g.R[a.k],a.h,a.max,g.movement_left(a)])

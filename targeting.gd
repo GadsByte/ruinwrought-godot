@@ -16,9 +16,12 @@ static func preview(g,u,a,p):
     if g.s.tiles.has(q):cells.append(q)
   var bonus=u.bonus
   var waiting=g.s.preview and u.i in g.s.queue
+  var seen=[]
   for q in cells.duplicate():
    var x=g.at(q)
    if !x or !x.h or x.i==u.i:continue
+   if x in seen:continue
+   seen.append(x)
    var base=g.ATTACK_BASE[u.k] if a=="Attack" else (4 if q==p else 2)
    var low=base
    var high=base
@@ -49,7 +52,7 @@ static func preview(g,u,a,p):
    var medic=g.near(x,2)
    if x.f==0 and medic and medic.once and !medic.pin and g.s.round>1 and high>=x.h and !g.s.practice:lines.append("May be saved at 1 HP")
    if x.f==8 and x.k==3 and g.dist(u.p,q)==1:lines.append("Retaliation on survival • 2")
-   if u.f==1 and u.k==3 and x.f!=5:
+   if u.f==1 and u.k==3 and x.f!=5 and !x.get("boss",false):
     var dest=q+(q-u.p)
     if g.s.tiles.has(dest) and !g.at(dest):
      cells.append(dest)

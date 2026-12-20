@@ -214,6 +214,67 @@ func run():
  assert(match_game.s.units[0].taken==3)
  for i in 305:match_game.note(str(i))
  assert(match_game.s.log.size()==300 and match_game.s.log[0].ends_with("304"))
+ app.menu()
+ app.navigate("hunts")
+ app.start_hunt()
+ var g=app.game
+ for faction in 9:
+  for army in [6,9]:
+   g.Titan.setup(g,faction,army)
+   assert(g.s.units.size()==army and g.s.body.size()==7 and !g.placing_hazards())
+   assert(g.play("Guard",Vector2i.ZERO))
+   for unit in g.s.units:assert(unit.p not in g.s.body)
+   assert(g.play("Lock",Vector2i.ZERO))
+   assert(!g.s.deploy and g.actor()==0 and g.s.danger)
+   for die in [1,3,5]:
+    g.Titan.warn(g,die)
+    assert(g.s.danger.size()=={1:12,3:6,5:4}[die])
+    for cell in g.s.danger:assert(cell not in g.s.body and g.s.danger.count(cell)==1)
+ app.retry_hunt()
+ app.send("Lock",Vector2i.ZERO)
+ await process_frame
+ await process_frame
+ var titan=g.s.titan
+ var heavy=g.s.units[3]
+ heavy.p=titan.p+Vector2i.LEFT*2+Vector2i.DOWN
+ var aim=heavy.p+Vector2i.RIGHT
+ assert(aim in g.s.body)
+ app.send("Select",heavy.p)
+ var arc=app.Targeting.preview(g,heavy,"Arc",aim)
+ assert(arc.lines.size()==2)
+ app.send("Arc",aim)
+ assert(titan.taken>=3 and titan.taken<=8 and g.s.events>0)
+ app.retry_hunt()
+ app.send("Lock",Vector2i.ZERO)
+ for unit in g.s.units:unit.done=true
+ var last=g.s.units[0]
+ last.done=false
+ last.p=g.s.titan.p+Vector2i.LEFT*2
+ g.Titan.warn(g,1)
+ app.send("Select",last.p)
+ app.finish()
+ assert(g.s.round==2 and last.taken>0 and g.actor()==0)
+ # Play through a loss without taking any offensive actions.
+ for i in range(1,g.s.army):g.s.units[i].h=0
+ last.h=1
+ g.Titan.warn(g,1)
+ app.send("Select",last.p)
+ app.finish()
+ assert(g.s.end=="Warband fallen")
+ app.rematch()
+ assert(g.s.deploy and g.s.titan.h==60 and !g.s.end)
+ app.send("Lock",Vector2i.ZERO)
+ g.s.titan.h=1
+ g.s.units[0].p=g.s.titan.p+Vector2i.LEFT*2
+ app.send("Select",g.s.units[0].p)
+ app.send("Attack",g.s.titan.p+Vector2i.LEFT)
+ assert(g.s.end=="Titan slain" and g.s.danger.is_empty())
+ await process_frame
+ await process_frame
+ assert(app.battle_ui.results.visible)
+ app.return_lobby()
+ assert(app.screen=="hunts")
+ print("Titan hunt checks passed")
  print("Presentation checks passed")
  print("Practice scenarios passed")
  print("All seven battlefield sizes fit the initial viewport")
