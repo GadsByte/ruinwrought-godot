@@ -25,7 +25,7 @@ func update_hint(app,dt):
   reset_hint()
   hint_rev=g.s.rev
  var cursor=app.get_local_mouse_position()
- if g.s.end or g.s.deploy or app.aiming or g.s.pending or !app.field().has_point(cursor) or app.get_viewport().gui_get_hovered_control():
+ if g.s.end or g.s.deploy or app.aiming or g.s.pending or !app.board_input_area().has_point(cursor) or app.get_viewport().gui_get_hovered_control():
   reset_hint()
   return
  elapsed+=dt

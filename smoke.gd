@@ -13,12 +13,27 @@ func run():
  for n in range(2,9):
   app.navigate("local")
   assert(!app.address.visible and !app.seconds.visible)
+  assert(app.timed.get_rect().end.x+10<=app.limit.position.x)
+  assert(app.limit.get_rect().end.x<app.reaction_label.position.x)
   app.count.select(n-2)
   app.update_seats(n-2)
   for i in 8:assert(app.picks[i].visible==(i<n))
   app.begin()
   var state=app.game.s
   assert(state.n==n)
+  var exposed=app.board_input_area()
+  assert(exposed.size.y==app.get_viewport_rect().size.y)
+  assert(exposed.end.x==app.field().end.x)
+  app.zoom=2
+  var cell_at_edge=state.units[0].p
+  for y in [exposed.position.y+22,exposed.end.y-22]:
+   var point=Vector2(exposed.get_center().x,y)
+   app.pan+=point-app.pos(cell_at_edge)
+   var motion=InputEventMouseMotion.new()
+   motion.position=app.to_global(point)
+   app._unhandled_input(motion)
+   assert(app.hover==cell_at_edge)
+  app.centre()
   var r=app.radius()
   for p in state.tiles:
    var v=app.pos(p)

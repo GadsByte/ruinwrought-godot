@@ -157,7 +157,7 @@ func menu(msg=""):
  mode.position.y=447
  timed=CheckBox.new()
  timed.text="Time Victory"
- ui(timed,820,610,160,40)
+ ui(timed,798,610,156,40)
  timed.button_pressed=true
  timed.toggled.connect(func(on):limit.visible=on)
  label("Skirmish   •   Required",94,610,350,40)
@@ -170,7 +170,7 @@ func menu(msg=""):
  limit.min_value=1
  limit.suffix="rounds"
  limit.max_value=999
- ui(limit,970,610,130,36)
+ ui(limit,972,610,126,40)
  reaction_label=label("Reaction sec",1110,610,130,36,16)
  seconds=SpinBox.new()
  seconds.min_value=1
@@ -323,6 +323,11 @@ func cancel_target():
  aiming=false
  action="Move"
  queue_redraw()
+
+# Keep the initial fit and floating actions clear of the HUD. Unhandled
+# pointer events can reach exposed tiles all the way to the window edges.
+func board_input_area():
+ return Rect2(-position,Vector2(field().size.x,get_viewport_rect().size.y))
 
 func field():
  return Rect2(-position.x,84-position.y,1100+2*position.x,706+2*position.y)
@@ -480,7 +485,7 @@ func _unhandled_input(e):
  if e is InputEventMouse:e=make_input_local(e)
  if e is InputEventMouseMotion:
   battle_ui.reset_hint()
-  if not field().has_point(e.position):
+  if not board_input_area().has_point(e.position):
    hover=Vector2i(-100,-100)
    queue_redraw()
    return
@@ -495,7 +500,7 @@ func _unhandled_input(e):
   queue_redraw()
  if e is InputEventMouseButton and e.pressed:
   battle_ui.reset_hint()
-  if not field().has_point(e.position):return
+  if not board_input_area().has_point(e.position):return
   if e.button_index==1:
    var hit_cell=Vector2i(-100,-100)
    var closest=radius()
@@ -509,13 +514,17 @@ func _unhandled_input(e):
   elif e.button_index in [4,5]:zoom=clampf(zoom*pow([1.12,1.06,1.24][prefs.values["Wheel zoom"]],1 if e.button_index==4 else -1),0.7,4)
   queue_redraw()
 func ink(t,x,y,sz=18,col="e3e7dc"):
- if x==1120:x+=position.x
- elif y==51:
-  y-=position.y
-  if x==1200:x+=position.x
-  if x==42:x-=position.x
- elif y==840:y+=position.y
  draw_string(ThemeDB.fallback_font,Vector2(x,y),str(t),HORIZONTAL_ALIGNMENT_LEFT,-1,sz,Color(col))
+func hud_text(t,x,y,sz=18,col="e3e7dc"):
+ if x==1120:
+  x+=position.x
+ else:
+  y+=position.y if y==840 else -position.y
+  if x==1200:x+=position.x
+  if x==42 or x==54:x-=position.x
+  draw_string_outline(ThemeDB.fallback_font,Vector2(x,y),str(t),HORIZONTAL_ALIGNMENT_LEFT,-1,sz,5,Color("081013"))
+ ink(t,x,y,sz,col)
+
 func _draw():
  var s=game.s
  if !s:return
@@ -526,37 +535,35 @@ func _draw():
  board.render(self,s,u,r,prediction)
  UnitRenderer.render(self,s,r)
  var area=field()
- draw_rect(Rect2(-position.x,-position.y,1440+2*position.x,84),Color("10191c"))
- draw_rect(Rect2(-position.x,area.end.y,1440+2*position.x,110),Color("10191c"))
  draw_rect(Rect2(area.end.x,area.position.y,340,area.size.y),Color("1c292d"))
- ink("R U I N W R O U G H T",42,51,23,"e1c58d")
- ink("R %d / %s"%[s.round,str(s.cap) if s.cap else "∞"],398,51,21)
+ hud_text("R U I N W R O U G H T",42,51,23,"e1c58d")
+ hud_text("R %d / %s"%[s.round,str(s.cap) if s.cap else "∞"],398,51,21)
  if game.placing_hazards():
-  ink("P%d   •   Place hazard %d of 2"%[game.actor()+1,1+floori(float(s.hazard_step)/s.n)],530,51,22,colors[game.actor()])
+  hud_text("P%d   •   Place hazard %d of 2"%[game.actor()+1,1+floori(float(s.hazard_step)/s.n)],530,51,22,colors[game.actor()])
   battle_ui.hide_all()
-  ink("HAZARD PLACEMENT",1120,140,21,"e1c58d")
-  ink("Choose a green hex in the",1120,195)
-  ink("middle four rows.",1120,224)
-  ink("Objective rolls",1120,305,19,"e1c58d")
-  for i in s.rolls.size():ink("P%d    •    %d"%[i+1,s.rolls[i]],1120,345+i*34,18,colors[i])
-  if net and game.actor()!=me:ink("Waiting for P%d"%(game.actor()+1),1120,685)
-  ink("Formations follow hazard placement",54,840,20)
+  hud_text("HAZARD PLACEMENT",1120,140,21,"e1c58d")
+  hud_text("Choose a green hex in the",1120,195)
+  hud_text("middle four rows.",1120,224)
+  hud_text("Objective rolls",1120,305,19,"e1c58d")
+  for i in s.rolls.size():hud_text("P%d    •    %d"%[i+1,s.rolls[i]],1120,345+i*34,18,colors[i])
+  if net and game.actor()!=me:hud_text("Waiting for P%d"%(game.actor()+1),1120,685)
+  hud_text("Formations follow hazard placement",54,840,20)
   return
  elif s.deploy:
-  ink("P%d • Pick preset or click unit then green tile • Lock"%(game.actor()+1),530,51,18)
+  hud_text("P%d • Pick preset or click unit then green tile • Lock"%(game.actor()+1),530,51,18)
  elif s.pending:
-  ink("P%d • %s • click green hex%s"%[game.actor()+1,s.pending.title,("  %ds"%ceili(timer)) if net and s.pending.optional else ""],545,51,18,colors[game.actor()])
- else:ink(s.end if s.end else "P%d   %s"%[s.turn+1,game.N[s.fs[s.turn]]],600,51,22,colors[s.turn])
- ink("Test Battle" if s.practice else "Hotseat" if !net else "You • P%d"%(me+1),1200,51)
+  hud_text("P%d • %s • click green hex%s"%[game.actor()+1,s.pending.title,("  %ds"%ceili(timer)) if net and s.pending.optional else ""],545,51,18,colors[game.actor()])
+ else:hud_text(s.end if s.end else "P%d   %s"%[s.turn+1,game.N[s.fs[s.turn]]],600,51,22,colors[s.turn])
+ hud_text("Test Battle" if s.practice else "Hotseat" if !net else "You • P%d"%(me+1),1200,51)
  if s.deploy:
-  ink("DEPLOYMENT   P%d"%(game.actor()+1),1120,130,20,"e1c58d")
-  ink("Choose a preset or rearrange",1120,425,17)
-  ink("units on the green tiles.",1120,450,17)
-  ink("1. Click your unit.",1120,495,17)
-  ink("2. Click a tile to move or swap.",1120,520,17)
-  ink("3. Lock your formation.",1120,545,17)
-  if s.placing>=0:ink("Selected: "+s.units[s.placing].name,1120,590,16)
-  elif net and game.actor()!=me:ink("Waiting for P%d"%(game.actor()+1),1120,590,16)
+  hud_text("DEPLOYMENT   P%d"%(game.actor()+1),1120,130,20,"e1c58d")
+  hud_text("Choose a preset or rearrange",1120,425,17)
+  hud_text("units on the green tiles.",1120,450,17)
+  hud_text("1. Click your unit.",1120,495,17)
+  hud_text("2. Click a tile to move or swap.",1120,520,17)
+  hud_text("3. Lock your formation.",1120,545,17)
+  if s.placing>=0:hud_text("Selected: "+s.units[s.placing].name,1120,590,16)
+  elif net and game.actor()!=me:hud_text("Waiting for P%d"%(game.actor()+1),1120,590,16)
  battle_ui.refresh(self,u,prediction)
 
 func _process(_delta):
