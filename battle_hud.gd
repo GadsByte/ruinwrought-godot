@@ -160,11 +160,17 @@ func refresh(app,u,prediction):
   var at_risk=0
   for unit in s.units:
    if unit.h and unit.p in s.danger:at_risk+=1
+  if s.links and s.difficulty<2:
+   at_risk=0
+   for pair in s.links:
+    var entry=g.at(pair[0])
+    if entry and entry.h:at_risk+=1
   app.ink("%s   %d/%d HP"%[s.boss.name,s.boss.h,s.boss.max],x+6,y+20,16,"efce94")
   app.draw_rect(Rect2(x+6,y+32,290,6),Color("503531"))
   app.draw_rect(Rect2(x+6,y+32,290.0*s.boss.h/s.boss.max,6),Color("ec916f"))
   if s.warning:app.ink(s.warning,x+6,y+64,20,"ffa68a")
   if s.round==s.cap:app.ink("FINAL ROUND • Kill the Titan",x+6,y+65,19,"ff9678")
+  elif s.pattern=="Ink echoes" and s.difficulty<2:app.ink("Occupy a mark to block a spawn",x+6,y+90,16)
   elif s.difficulty<2:app.ink("Round end   /   %d threatened"%at_risk,x+6,y+90,17)
   else:app.ink("Round end   /   Tiles hidden",x+6,y+90,17)
   var left=s.cap-s.round+1
@@ -187,8 +193,13 @@ func refresh(app,u,prediction):
  var target=g.at(app.hover)
  var inspected=target if target and target.h else u
  if s.has("boss") and app.hover in s.danger:
-  if s.encounter:lines.append("Marked • "+s.pattern)
+  if s.echo_hits and app.hover not in s.impact:lines.append("Echo strike • 1d4")
+  elif s.encounter:lines.append("Marked • "+s.pattern)
   else:lines.append("Impact %d • %dd6 at round end"%[1+s.danger.find(app.hover),s.dice])
+ if s.get("encounter",0)==2 and s.difficulty<2:
+  for pair in s.links:
+   if app.hover==pair[0]:lines.append("Entry • travels to the strike")
+   if app.hover==pair[1]:lines.append("Exit • swaps before damage")
  if s.has("boss") and s.flood.has(app.hover.y):lines.append("Flood • 2 MP through round %d"%s.flood[app.hover.y])
  if inspected.get("boss",false):
   lines.append(inspected.help)

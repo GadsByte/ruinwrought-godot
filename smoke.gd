@@ -335,6 +335,7 @@ func run():
     push_error("Hunt failed: "+str([army,encounter]))
     quit(1)
     return
+ check_patterns()
  print("All six hunt checks passed")
  print("Presentation checks passed")
  print("Practice scenarios passed")
@@ -441,3 +442,71 @@ func check_deadline(level,army,kill):
  assert(s.round==6 and s.end==("Titan slain" if kill else "Worldbreaker unleashed"))
  for unit in s.units:assert((unit.h>0)==kill)
  assert(!g.play("End",Vector2i.ZERO))
+
+func check_patterns():
+ var g=load("res://rules.gd").new()
+ g.rng.seed=27
+ for boss_id in range(1,6):
+  g.Titan.setup(g,3,6,1,boss_id)
+  assert(g.play("Lock",Vector2i.ZERO))
+  var s=g.s
+  var first=s.units[0]
+  var second=s.units[1]
+  var centre=s.boss.p
+  first.p=g.hex(1,6)
+  second.p=g.hex(2,6)
+  match boss_id:
+   1:
+    s.round=2
+    g.Titan.warn(g)
+    assert(0 in s.marked and 1 in s.marked)
+    second.p=g.hex(7,6)
+    g.Titan.Catalog.refresh(g)
+    assert(first.p not in s.danger)
+    second.p=g.hex(2,6)
+    g.Titan.resolve(g)
+    assert(first.taken>0 and first.slow==1)
+   2:
+    s.links=[[first.p,second.p]]
+    s.impact=[second.p]
+    g.Titan.resolve(g)
+    assert(first.p==g.hex(2,6) and second.p==g.hex(1,6))
+    assert(first.taken>0 and second.taken==0)
+   3:
+    s.row=6
+    s.flow=1
+    s.impact=[second.p,first.p]
+    g.Titan.resolve(g)
+    assert(first.p==g.hex(2,6) and second.p==g.hex(3,6))
+    assert(g.cost(g.hex(5,6))==2)
+    s.impact=[]
+    for turn in [2,3]:
+     s.round=turn
+     s.row=turn
+     g.Titan.resolve(g)
+    assert(!s.flood.has(6) and s.flood.size()==2)
+   4:
+    s.pattern="Ink echoes"
+    s.impact=[g.hex(1,5),g.hex(2,5)]
+    g.Titan.resolve(g)
+    assert(s.echoes.size()==2)
+    s.pattern="Eruption"
+    s.echo_hits=[[0,first.p],[1,second.p]]
+    s.impact=[]
+    g.hit(s.echoes[0],3,false,first)
+    g.Titan.Catalog.refresh(g)
+    assert(s.danger==[second.p])
+    g.Titan.resolve(g)
+    assert(first.taken==0 and second.taken>0 and !s.echoes)
+   5:
+    first.p=centre+Vector2i.RIGHT*2
+    s.impact=[centre+Vector2i.RIGHT,first.p,centre+Vector2i.RIGHT*3]
+    g.Titan.resolve(g)
+    assert(first.taken>0 and s.boss.p==centre+Vector2i.RIGHT)
+    s.round=2
+    s.boss.h=10
+    g.Titan.warn(g)
+    assert(s.pattern=="Sweep" and s.impact.size()==4)
+  for unit in s.units:unit.h=0
+  assert(g.victory(false) and s.end=="Warband fallen")
+ print("Signature patterns and defeat checks passed")
