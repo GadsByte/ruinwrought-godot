@@ -339,6 +339,16 @@ func radius():
  return minf(50.0,minf(horizontal,vertical))*zoom
 func pos(p):
  return Vector2(550,437)+pan+Vector2(sqrt(3.0)*(p.x+p.y*0.5-(game.s.w-0.5)/2),1.5*(p.y-(game.s.height-1)/2.0))*radius()
+func board_command(p):
+ if game.placing_hazards():return "Hazard"
+ if game.s.deploy:return "Place"
+ if game.s.pending:return "Choose"
+ if game.s.sel<0:return "Select"
+ var target=game.at(p)
+ if game.s.preview and target and target.i==game.s.turn and target.h and !target.done and !target.pin:
+  if !game.legal(game.s.units[game.s.sel],action,p):return "Select"
+ return action
+
 func _unhandled_input(e):
  if !game.s and e.is_action_pressed("ui_cancel") and screen!="title":
   go_back()
@@ -360,7 +370,7 @@ func _unhandled_input(e):
   queue_redraw()
  if e is InputEventMouseButton and e.pressed:
   if not Rect2(0,84,1100,706).has_point(e.position):return
-  if e.button_index==1:send("Hazard" if game.placing_hazards() else "Place" if game.s.deploy else ("Choose" if game.s.pending else ("Select" if game.s.sel<0 else action)),hover)
+  if e.button_index==1:send(board_command(hover),hover)
   elif e.button_index in [4,5]:zoom=clampf(zoom*(1.12 if e.button_index==4 else 0.89),0.7,4)
   queue_redraw()
 func ink(t,x,y,sz=18,col="e3e7dc"):
@@ -447,7 +457,7 @@ func _draw():
  if !x:x=u
  if x:
   ink(x.name,1120,182,21,colors[x.i])
-  ink("%s    %d/%d HP    %d MP"%[game.R[x.k],x.h,x.max,x.mp],1120,215)
+  ink("%s    %d/%d HP    %d MP"%[game.R[x.k],x.h,x.max,game.movement_left(x)],1120,215)
   draw_multiline_string(ThemeDB.fallback_font,Vector2(1120,252),x.help,HORIZONTAL_ALIGNMENT_LEFT,288,17)
  if s.tiles.has(hover):
   var t=s.tiles[hover]

@@ -44,6 +44,18 @@ func run():
   assert(!state.deploy)
   var first=state.turn
   app.send("Select",state.units[first*6].p)
+  var second=state.units[first*6+1]
+  assert(app.board_command(second.p)=="Select")
+  app.send(app.board_command(second.p),second.p)
+  assert(state.sel==first*6+1)
+  if n==2:
+   var healer=state.units[first*6+5]
+   app.send("Select",healer.p)
+   second.h-=1
+   app.choose("Heal")
+   assert(app.board_command(second.p)=="Heal")
+   app.send("Heal",second.p)
+   assert(second.h==second.max and !state.preview)
   app.finish()
   assert(state.turn!=first)
   app.menu()

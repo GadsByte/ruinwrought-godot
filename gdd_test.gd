@@ -55,5 +55,22 @@ func _init():
  assert(g.play("Decline",Vector2i.ZERO))
  assert(!g.s.pending and g.s.units[6].react and g.s.units[6].h<6)
  assert(g.concede(1) and g.s.end=="Player 1 wins")
+ g.start([0,1],6,2,false,{"seed":91})
+ g.s.turn=0
+ g.s.queue.append(0)
+ g.s.units[0].slow=1
+ g.s.units[0].brace=true
+ var initial=g.s.units.duplicate(true)
+ var random_before=g.rng.state
+ assert(g.play("Select",initial[0].p))
+ assert(g.movement_left(g.s.units[0])==2)
+ assert(!g.play("Select",initial[6].p))
+ assert(!g.play("Move",initial[1].p))
+ assert(g.play("Select",initial[1].p))
+ assert(g.s.units==initial and g.rng.state==random_before and g.s.queue==[0])
+ assert(g.play("Move",g.hex(4,2)))
+ assert(!g.play("Select",initial[0].p))
+ assert(g.s.sel==1 and g.s.units[1].bonus>0 and g.s.queue.is_empty())
+ assert(g.s.units[0]==initial[0])
  print("GDD regression checks complete")
  quit()

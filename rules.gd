@@ -35,6 +35,7 @@ func start(fs,size,mode,b,config={}):
  var w=layout.dimensions.x
  var height=layout.dimensions.y
  s={"units":[],"tiles":{},"round":1,"turn":0,"first":0,"sel":-1,"rev":0,"mode":mode,"n":n,"w":w,"height":height,"end":"","log":[],"passed":[],"hp":[],"fs":fs}
+ s.preview=false
  s.cap=int(config.get("cap",n+6+int(size==9)*2))
  s.control=config.get("control",true)
  s.seconds=config.get("seconds",30)
@@ -171,6 +172,21 @@ func strike(u,t,v):
 
  if t.f==8 and t.k==3 and dist(u.p,t.p)==1:hit(u,2)
 func cost(p):return 2 if s.tiles[p].owner>=0 or s.tiles[p].terrain=="~" else 1
+func movement_left(u):
+ if s.preview and s.sel>=0 and s.units[s.sel]==u:
+  return maxi(0,u.m+u.speed-u.slow)
+ return u.mp
+
+func commit_unit(u):
+ if !s.preview:return
+ u.mp=movement_left(u)
+ s.preview=false
+ u.slow=0
+ u.brace=false
+ if s.turn in s.queue and !u.pin:
+  s.queue.erase(s.turn)
+  u.bonus=rng.randi_range(1,4)
+
 func legal(u,a,p):
  if !s.tiles.has(p):return false
  var t=at(p)
@@ -178,11 +194,11 @@ func legal(u,a,p):
  var ally=t and t.h and t.i==u.i
  var enemy=t and t.h and t.i!=u.i
  var f=u.f
- if a=="Brace":return u.atk and d==0 and !u.get("brace",false)
+ if a=="Brace":return u.atk and d==0 and (s.preview or !u.get("brace",false))
  if a=="Move":
   if t:return false
-  if d==1:return cost(p)<=u.mp
-  return f==7 and u.k==0 and d==2 and u.mp>=cost(p)+1 and (p-u.p)/2 in D and (p-u.p)==((p-u.p)/2)*2 and !at(u.p+(p-u.p)/2).is_empty()
+  if d==1:return cost(p)<=movement_left(u)
+  return f==7 and u.k==0 and d==2 and movement_left(u)>=cost(p)+1 and (p-u.p)/2 in D and (p-u.p)==((p-u.p)/2)*2 and !at(u.p+(p-u.p)/2).is_empty()
  if a=="Arc":
   if u.name!="Vitriol Projector" or !u.atk or d!=1:return false
   for side in [0,1,5]:
@@ -274,21 +290,19 @@ func resolve(a,p):
   for j in s.n:
    s.turn=next_seat(s.turn)
    if counts[s.turn]:break
- elif s.sel<0:
+ elif s.sel<0 or a=="Select":
   if a!="Select" or !t or !t.h or t.done or t.i!=s.turn:return false
+  if s.sel>=0 and (!s.preview or t.pin or s.units[s.sel]==t):return false
   s.sel=s.units.find(t)
-  if s.turn in s.queue and !t.pin:
-   s.queue.erase(s.turn)
-   t.bonus=rng.randi_range(1,4)
-  t.brace=false
-  t.mp=maxi(0,t.m+t.speed-t.slow)
-  t.slow=0
+  s.preview=true
   if t.pin:
+   commit_unit(t)
    t.pin=false
    finish(t)
  else:
   var u=s.units[s.sel]
   if a!="End" and !legal(u,a,p):return false
+  commit_unit(u)
   match a:
    "Brace":
     u.atk=false
@@ -358,6 +372,7 @@ func finish(u):
   return
  advance()
 func advance():
+ s.preview=false
  s.sel=-1
  for j in s.n:
   s.turn=next_seat(s.turn)
