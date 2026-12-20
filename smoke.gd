@@ -88,6 +88,24 @@ func run():
   app.practice_start()
   var battle=app.game
   assert(battle.s.practice and battle.s.round==4 and battle.actor()==0)
+  if faction==0:
+   var heavy=battle.s.units[3]
+   app.send("Select",heavy.p)
+   app.layout_actions(heavy)
+   assert(app.unit_buttons.Attack.text=="Melee" and app.unit_buttons.Attack.visible)
+   assert(app.unit_buttons.Arc.visible and !app.unit_buttons.Skill.visible)
+   for offset in [Vector2.ZERO,Vector2(450,340),Vector2(-510,-300)]:
+    app.pan=offset
+    app.layout_actions(heavy)
+    for button in app.unit_buttons.values():
+     if button.visible:assert(app.field().encloses(button.get_rect()))
+   app.centre()
+   app.unit_buttons.Arc.pressed.emit()
+   assert(app.action=="Arc")
+   app.send("Arc",heavy.p+Vector2i.RIGHT)
+   app.layout_actions(heavy)
+   assert(!heavy.atk and !app.unit_buttons.Arc.visible and !app.unit_buttons.Attack.visible)
+   app.practice_start()
   var start_units=battle.s.units.duplicate(true)
   app.practice_example()
   assert(battle.s.pending and battle.actor()==0)

@@ -287,22 +287,101 @@ func hud():
   var choice=["Manual","Line","Guard","Flank","Lock"][j]
   var button=btn("Lock formation" if choice=="Lock" else choice,42+j*180,808,165,send.bind(choice,Vector2i.ZERO))
   button.set_meta("deploy",true)
- for i in 5:
-  var a=["Move","Attack","Heal","Skill","Claim"][i]
-  btn(a,45+i*139,808,128,choose.bind(a))
- btn("End activation",755,808,195,finish)
- btn("Centre",970,808,130,centre)
- btn("Brace",1120,575,129,brace)
- if game.s.get("practice",false):btn("Reset",1260,575,130,practice_start)
- else:btn("Delay",1260,575,130,delay)
- if game.s.get("practice",false):btn("Factions",1240,808,145,open_guide)
- else:btn("Leave",1240,808,145,menu)
- btn("Arc",1110,808,120,choose.bind("Arc"))
- btn("Decline",1120,628,125,func():send("Decline",Vector2i.ZERO))
+ aiming=false
+ unit_buttons={}
+ for key in ["Move","Attack","Arc","Heal","Skill","Claim","Brace"]:
+  var b=btn(key,0,0,90,choose.bind(key))
+  b.add_theme_font_size_override("font_size",16)
+  b.set_meta("unit_action",true)
+  b.hide()
+  unit_buttons[key]=b
+ btn("End activation",0,0,180,finish)
+ btn("Centre",0,0,120,centre)
+ btn("Decline",0,0,130,func():send("Decline",Vector2i.ZERO))
+ btn("Cancel target",0,0,155,cancel_target)
  if game.s.get("practice",false):
-  var demo=btn("Try reaction",1260,628,130,practice_example)
-  demo.tooltip_text="Reset the scenario and trigger a reaction"
- else:concede_button=btn("Concede",1260,628,130,confirm_concede)
+  btn("Reset",0,0,120,practice_start)
+  btn("Try reaction",0,0,155,practice_example).tooltip_text="Reset the scenario and trigger a reaction"
+  btn("Factions",0,0,130,open_guide)
+ else:
+  btn("Delay",0,0,110,delay)
+  concede_button=btn("Concede",0,0,130,confirm_concede)
+  btn("Leave",0,0,110,menu)
+
+var unit_buttons={}
+var aiming=false
+func cancel_target():
+ aiming=false
+ action="Move"
+ queue_redraw()
+
+func field():
+ return Rect2(-position.x,84-position.y,1100+2*position.x,706+2*position.y)
+
+func layout_actions(u):
+ var s=game.s
+ var area=field()
+ var mine=!net or me==game.actor()
+ var offset=area.end.x+310
+ for c in panel.get_children():
+  if !(c is Button) or c.has_meta("unit_action"):continue
+  var show_it=!s.deploy and !s.end
+  if c.has_meta("deploy"):show_it=s.deploy and !game.placing_hazards() and mine
+  elif c.text in ["Leave","Factions","Centre"]:show_it=true
+  elif c.text=="Decline":show_it=mine and s.pending.get("optional",false)
+  elif c.text=="End activation":show_it=mine and !s.pending and !s.end and s.sel>=0
+  elif c.text=="Cancel target":show_it=aiming and mine and !s.pending and s.sel>=0
+  elif c.text=="Delay":
+   show_it=false
+   if mine and !s.deploy and !s.end and !s.pending and s.sel<0 and !s.passed.has(s.turn):
+    var ready=[]
+    ready.resize(s.n)
+    ready.fill(0)
+    for x in s.units:
+     if x.h and !x.done:ready[x.i]+=1
+    show_it=ready[s.turn]<ready.max()
+  c.visible=show_it
+  if show_it:
+   if c.has_meta("deploy"):c.position.y=area.end.y+28
+   else:
+    offset-=c.size.x
+    c.position=Vector2(offset,area.end.y+28)
+    offset-=14
+ var buttons=[]
+ var width=0.0
+ for key in unit_buttons:
+  var b=unit_buttons[key]
+  if !u or !mine or aiming or s.pending or s.end:
+   b.hide()
+   continue
+  var possible=false
+  for p in s.tiles:
+   if game.legal(u,key,p):
+    possible=true
+    break
+  if !possible:
+   b.hide()
+   continue
+  var caption=key
+  if key=="Attack" and u.name=="Vitriol Projector":caption="Melee"
+  if key=="Arc":caption="Vitriol Arc"
+  if key=="Skill" and u.f<2:
+   caption=[["","","","","Bulwark","Cover"],["","","Revive","","Mandate","Rally"]][u.f][u.k]
+  b.text=caption
+  b.size=Vector2(maxf(68,b.get_combined_minimum_size().x+20),36)
+  b.show()
+  buttons.append(b)
+  width+=b.size.x+4
+ if buttons.is_empty():return
+ var anchor=pos(u.p)
+ var left=clampf(anchor.x-width/2,area.position.x+8,area.end.x-width-8)
+ var y=anchor.y+radius()*0.72+5
+ if y+40>area.end.y:y=anchor.y-radius()*0.72-43
+ y=clampf(y,area.position.y+4,area.end.y-42)
+ for b in buttons:
+  b.position=Vector2(left,y)
+  left+=b.size.x+4
+
 func confirm_concede():
  if concede_button.text!="Confirm":
   concede_button.text="Confirm"
@@ -318,6 +397,10 @@ func centre():
  zoom=1
  queue_redraw()
 func choose(a):
+ if a=="Brace":
+  brace()
+  return
+ aiming=true
  action=a
  queue_redraw()
 func finish():
@@ -332,6 +415,7 @@ func receive(state,id):
  me=id
  game.s=state
  action="Move"
+ aiming=false
  queue_redraw()
 @rpc("any_peer","call_remote","reliable")
 func request(a:String,p:Vector2i,rev:int):
@@ -342,22 +426,25 @@ func request(a:String,p:Vector2i,rev:int):
    if game.concede(seat):sync()
    return
   if seat!=game.actor():return
-  if game.play(a,p):sync()
+  if game.play(a,p):
+   cancel_target()
+   sync()
 func send(a,p):
  if net and me!=game.actor() and a!="Concede":return
  if net==2:request.rpc_id(1,a,p,game.s.rev)
  elif a=="Concede":
   if game.concede(me if net else game.actor()):sync()
  elif game.play(a,p):
+  aiming=false
   action="Move"
   sync()
 func radius():
  # Fit both axes to the playable viewport, accounting for staggered rows.
- var horizontal=1060.0/(sqrt(3.0)*(game.s.w+0.5))
- var vertical=680.0/(1.5*(game.s.height-1)+2)
- return minf(50.0,minf(horizontal,vertical))*zoom
+ var horizontal=(field().size.x-40)/(sqrt(3.0)*(game.s.w+0.5))
+ var vertical=(field().size.y-26)/(1.5*(game.s.height-1)+2)
+ return minf(horizontal,vertical)*zoom
 func pos(p):
- return Vector2(550,437)+pan+Vector2(sqrt(3.0)*(p.x+p.y*0.5-(game.s.w-0.5)/2),1.5*(p.y-(game.s.height-1)/2.0))*radius()
+ return field().get_center()+pan+Vector2(sqrt(3.0)*(p.x+p.y*0.5-(game.s.w-0.5)/2),1.5*(p.y-(game.s.height-1)/2.0))*radius()
 func board_command(p):
  if game.placing_hazards():return "Hazard"
  if game.s.deploy:return "Place"
@@ -373,9 +460,12 @@ func _unhandled_input(e):
   go_back()
   return
  if !game.s:return
+ if e.is_action_pressed("ui_cancel"):
+  cancel_target()
+  return
  if e is InputEventMouse:e=make_input_local(e)
  if e is InputEventMouseMotion:
-  if not Rect2(0,84,1100,706).has_point(e.position):
+  if not field().has_point(e.position):
    hover=Vector2i(-100,-100)
    queue_redraw()
    return
@@ -389,18 +479,32 @@ func _unhandled_input(e):
     best=d
   queue_redraw()
  if e is InputEventMouseButton and e.pressed:
-  if not Rect2(0,84,1100,706).has_point(e.position):return
-  if e.button_index==1:send(board_command(hover),hover)
+  if not field().has_point(e.position):return
+  if e.button_index==1:
+   var hit_cell=Vector2i(-100,-100)
+   var closest=radius()
+   for cell in game.s.tiles:
+    var distance=pos(cell).distance_to(e.position)
+    if distance<closest:
+     closest=distance
+     hit_cell=cell
+   if aiming and game.s.sel>=0 and hit_cell==game.s.units[game.s.sel].p and !game.legal(game.s.units[game.s.sel],action,hit_cell):cancel_target()
+   else:send(board_command(hit_cell),hit_cell)
   elif e.button_index in [4,5]:zoom=clampf(zoom*(1.12 if e.button_index==4 else 0.89),0.7,4)
   queue_redraw()
 func ink(t,x,y,sz=18,col="e3e7dc"):
+ if x==1120:x+=position.x
+ elif y==51:
+  y-=position.y
+  if x==1200:x+=position.x
+  if x==42:x-=position.x
+ elif y==840:y+=position.y
  draw_string(ThemeDB.fallback_font,Vector2(x,y),str(t),HORIZONTAL_ALIGNMENT_LEFT,-1,sz,Color(col))
 func _draw():
  var s=game.s
  if !s:return
- for child in panel.get_children():
-  if child is Button and child.text!="Leave":child.visible=!game.placing_hazards() and child.has_meta("deploy")==s.deploy
  var u=s.units[s.sel] if s.sel>=0 else {}
+ layout_actions(u)
  var r=radius()
  for p in s.tiles:
   var v=pos(p)
@@ -442,9 +546,10 @@ func _draw():
    draw_line(v+Vector2(-.52,.62)*r,v+Vector2(-.52+1.04*x.h/x.max,.62)*r,col,4)
    if x.pin:ink("×",v.x+10,v.y,22)
   elif x.dead:ink("†",v.x-4,v.y,22)
- draw_rect(Rect2(0,0,1440,84),Color("10191c"))
- draw_rect(Rect2(0,790,1440,110),Color("10191c"))
- draw_rect(Rect2(1100,84,340,706),Color("1c292d"))
+ var area=field()
+ draw_rect(Rect2(-position.x,-position.y,1440+2*position.x,84),Color("10191c"))
+ draw_rect(Rect2(-position.x,area.end.y,1440+2*position.x,110),Color("10191c"))
+ draw_rect(Rect2(area.end.x,area.position.y,340,area.size.y),Color("1c292d"))
  ink("R U I N W R O U G H T",42,51,23,"e1c58d")
  ink("R %d / %s"%[s.round,str(s.cap) if s.cap else "∞"],398,51,21)
  if game.placing_hazards():
@@ -472,18 +577,21 @@ func _draw():
   ink("3. Lock your formation.",1120,545,17)
   if s.placing>=0:ink("Selected: "+s.units[s.placing].name,1120,590,16)
   elif net and game.actor()!=me:ink("Waiting for P%d"%(game.actor()+1),1120,590,16)
- else:ink("Choose a ready unit" if !u else action+"   /   "+u.name,1120,130,18,"e1c58d")
- var x=game.at(hover)
- if !x:x=u
+ else:ink("Choose a ready unit" if !u else (action if aiming else "Selected")+"   /   "+u.name,1120,130,18,"e1c58d")
+ var x=u if u else game.at(hover)
  if x:
   ink(x.name,1120,182,21,colors[x.i])
   ink("%s    %d/%d HP    %d MP"%[game.R[x.k],x.h,x.max,game.movement_left(x)],1120,215)
-  draw_multiline_string(ThemeDB.fallback_font,Vector2(1120,252),x.help,HORIZONTAL_ALIGNMENT_LEFT,288,17)
+  draw_multiline_string(ThemeDB.fallback_font,Vector2(1120+position.x,252),x.help,HORIZONTAL_ALIGNMENT_LEFT,288,17)
  if s.tiles.has(hover):
   var t=s.tiles[hover]
   ink(("P%d objective "%(t.owner+1)+("spent" if t.spent else "ready")) if t.owner>=0 else ("Hazard" if t.terrain=="!" else "Ground"),1120,333)
  if u:
-  ink("Attack %s   •   Ability %s"%["ready" if u.atk else "used","ready" if u.act else "used"],1120,372,16)
+  var status="Attack ready" if u.atk else "Attack used"
+  if u.name=="Vitriol Projector":status="Melee or Arc • choose one" if u.atk else "Melee and Arc spent"
+  elif u.k in [2,4,5] and !u.act:status+="   •   Ability used"
+  ink(status,1120,372,16)
+  ink("Esc cancels targeting" if aiming else ("Free selection" if s.preview else "Activation committed"),1120,398,15,"e1c58d")
  if s.deploy:return
  ink("BATTLE RECORD",1120,425,16,"e1c58d")
  for i in s.log.size():ink(s.log[i],1120,462+i*19,16)
