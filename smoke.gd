@@ -60,9 +60,15 @@ func run():
   assert(state.turn!=first)
   app.menu()
   await process_frame
- for faction in 2:
-  app.choose_faction(faction)
+ for faction in app.game.N.size():
+  app.open_guide()
+  var picker=app.panel.get_node("FactionPicker")
+  assert(picker.item_count==app.game.N.size())
+  picker.select(faction)
+  picker.item_selected.emit(faction)
+  assert(app.panel.get_node("FactionPicker").selected==faction)
   for role in 6:
+   if faction==8 and role==0:continue
    app.choose_role(role)
    for resolution in [Vector2(1152,720),Vector2(1440,900),Vector2(1920,1080),Vector2(3440,1440)]:
     var scale_factor=minf(resolution.x/1440.0,resolution.y/900.0)
@@ -107,14 +113,19 @@ func run():
    assert(!heavy.atk and !app.unit_buttons.Arc.visible and !app.unit_buttons.Attack.visible)
    app.practice_start()
   var start_units=battle.s.units.duplicate(true)
-  app.practice_example()
-  assert(battle.s.pending and battle.actor()==0)
-  var dest=battle.s.pending.options[0]
-  assert(battle.play("Choose",dest))
-  assert(!battle.s.pending)
-  if faction==0:assert(battle.s.units[0].h==1 and !battle.s.units[5].once)
-  else:assert(battle.s.units[0].p==dest and !battle.s.units[0].react)
-  app.practice_start()
+  assert(battle.s.fs[0]==faction and battle.s.fs[1]!=faction)
+  if faction<2:
+   app.practice_example()
+   assert(battle.s.pending and battle.actor()==0)
+   var dest=battle.s.pending.options[0]
+   assert(battle.play("Choose",dest))
+   assert(!battle.s.pending)
+   if faction==0:assert(battle.s.units[0].h==1 and !battle.s.units[5].once)
+   else:assert(battle.s.units[0].p==dest and !battle.s.units[0].react)
+   app.practice_start()
+  else:
+   assert(!battle.play("Example",Vector2i.ZERO))
+   app.practice_start()
   assert(battle.s.units==start_units)
   if faction==1:
    assert(battle.play("Select",battle.s.units[5].p))

@@ -283,7 +283,7 @@ func resolve(a,p):
  var t=at(p)
  if s.practice and a=="Delay":return false
  if s.practice and a=="Example":
-  if s.sel>=0 or s.example_used:return false
+  if s.fs[0]>1 or s.sel>=0 or s.example_used:return false
   s.example_used=true
   var ally=s.units[0]
   if ally.f==0:hit(ally,ally.h)
@@ -612,9 +612,12 @@ func concede(seat):
   play(cmd[0],cmd[1])
  return true
 
+func practice_opponent(faction):
+ return 1 if faction==0 else 0
+
 func start_practice(faction):
- assert(faction in [0,1])
- start([faction,1-faction],9,2,false,{"cap":0,"control":false,"seed":724})
+ assert(faction>=0 and faction<N.size())
+ start([faction,practice_opponent(faction)],9,2,false,{"cap":0,"control":false,"seed":724})
  s.practice=true
  s.example_used=false
  s.turn=0
@@ -635,6 +638,18 @@ func start_practice(faction):
   s.units[1].pin=true
   note("Gravebinder: revive the †")
   note("Herald: clear the pin")
- else:
+ elif faction==0:
   note("Alchemist: heal the Warder")
   note("Projector: aim Arc east")
+
+ else:
+  var hints={
+   2:"Confessor: heal the line",
+   3:"Harvester: heal the Thrall",
+   4:"Rift Adept: blink past the line",
+   5:"Forge Keeper: repair the Husk",
+   6:"Briar Warden: place mire",
+   7:"Soul Lantern: swap with an ally",
+   8:"Pathfinder: mark a target"
+  }
+  note(hints[faction])

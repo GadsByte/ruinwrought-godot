@@ -301,7 +301,7 @@ func hud():
  btn("Cancel target",0,0,155,cancel_target)
  if game.s.get("practice",false):
   btn("Reset",0,0,120,practice_start)
-  btn("Try reaction",0,0,155,practice_example).tooltip_text="Reset the scenario and trigger a reaction"
+  if game.s.fs[0] in [0,1]:btn("Try reaction",0,0,155,practice_example).tooltip_text="Reset the scenario and trigger a reaction"
   btn("Factions",0,0,130,open_guide)
  else:
   btn("Delay",0,0,110,delay)
@@ -633,11 +633,25 @@ var guide_faction=0
 var guide_role=0
 const HISTORY=[
  "When the waters of Veyr began eating away at living flesh, Isera Vann gathered the surviving healers. Their successors believe the body must change if life is to endure.",
- "Namar’s archives tell of soldiers who kept answering roll call after death. To the Dominion, citizenship carries duties that outlast the body."
+ "Namar’s archives tell of soldiers who kept answering roll call after death. To the Dominion, citizenship carries duties that outlast the body.",
+ "After the Divine Silence, the faithful still gathered for judgement. The Inquisition took on the duty of keeping sacred order in a world where the gods no longer answered.",
+ "The houses of the Hollow Court call the catastrophe the First Awakening. Their lords kept their titles and memories across the centuries, at the cost of a constant thirst for living blood.",
+ "The scholars of the Covenant call the catastrophe the Breach. Where others saw the laws of nature fail, they saw a chance to rewrite them.",
+ "In a city of foundries, craftsmen tried to preserve the knowledge of dying colleagues. Today the Ironbound carry their memories into battle in bodies of forged metal.",
+ "The groves remember the Reckoning through a web of living roots. Those who join the Communion share in its strength, though some struggle to remember which thoughts were once their own.",
+ "The Veilborn remember streets that no longer exist. For these wandering spirits, a single witness who remembers a lost home can keep it from disappearing forever.",
+ "The Company traces its beginnings to a garrison of deserters. Its monster hunters leave the cause of the Fall to scholars. What matters to them is who promised to guard the road home."
 ]
 const TACTICS=[
  "Form up for Bulwark, then push forward. Heal wounded allies and burn enemy remains before a Gravebinder can reach them.",
- "Use the Behemoth to break enemy lines. Evade retaliation, recover fallen troops and time the Praetor’s order before a coordinated attack."
+ "Use the Behemoth to break enemy lines. Evade retaliation, recover fallen troops and time the Praetor’s order before a coordinated attack.",
+ "Keep Knights in pairs beside the Sentinel. Use the Inquisitor’s order before the line advances, then regroup around the Confessor for healing.",
+ "Leave weakened enemies for wounded Thralls to finish. Spend the Harvester’s health to keep the front line alive, then use the Monarch to recover health on hits.",
+ "Slow the front rank and open a straight lane for the Horror to pull an enemy in. Place a hazard behind them to cut off their retreat.",
+ "Keep the Forge Keeper close to the Colossus. Use the Sovereign’s speed boost to close the gap before the enemy can surround your slower troops.",
+ "Lay mire across the enemy’s approach. Slow anyone who gets through and drag isolated targets towards your waiting Stalkers.",
+ "Slip through occupied hexes to reach the back line. Swap a vulnerable ally out of trouble and slow pursuit with the Spectre.",
+ "Arbalists replace every Grunt in this army. Mark one target with the Pathfinder, then focus your shots. Move into clear firing lanes before shooting."
 ]
 const DOSSIER=[
  [
@@ -655,7 +669,14 @@ const DOSSIER=[
  "A Behemoth clears a path for the legion. Cinderfist pushes a surviving foe one hex after dealing damage. A blocked push pins on 5–6. Try forcing a foe onto a hazard.",
  "The Praetor’s word carries the authority of Namar. From round 2, use Imperial Mandate once per battle. Other allies within two hexes gain +1 attack damage for the round, even after leaving formation.",
  "Tomb Heralds recall soldiers to duty. Once per round use Skill on an adjacent ally to clear Pin and grant +1 MP for the round."
- ]
+ ],
+ ["Gain +1 attack damage while adjacent to another Penitent Knight. Keep the pair together as they advance.","Shoot along a clear line at range 2–3. A ranged shot ends movement. Attacking an adjacent enemy leaves movement available.","Heal yourself or an adjacent ally for 1d4. Use Skill on your own hex to restore 3 HP to each adjacent ally. Skill is available once per battle from round 2.","Adjacent allies take 1 less attack damage. Stand beside the Knights to protect them while they hold formation.","Grant other allies within two hexes +2 attack damage for the round. Issue the order before they break formation. Skill is available once per battle from round 2.","Grant an adjacent ally +1 attack damage for the round. Choose a fighter who still has an attack available."],
+ ["Recover 2 HP on a kill. Seek out a wounded enemy when your Thrall needs to recover health.","Shoot along a clear line at range 2–3. A ranged shot ends movement. Attacking an adjacent enemy leaves movement available.","Heal yourself or an adjacent ally for 1d4. Use Skill to spend 2 HP and restore 4 HP to a wounded adjacent ally. You need at least 3 HP. Skill is available once per battle from round 2.","At 5 HP or less, deal 2 extra attack damage. Consider striking before the Priest heals you above the threshold.","Other allies within two hexes recover 2 HP on each hit this round. Activate before your wounded fighters attack. Skill is available once per battle from round 2.","Spend 2 HP to restore 4 HP to a wounded adjacent ally. Keep at least 3 HP available before attempting the transfer."],
+ ["On a damaging hit, slow the survivor by 1 MP. Strike before the enemy moves to limit their escape.","Shoot along a clear line at range 2–3. A ranged shot ends movement. Attacking an adjacent enemy leaves movement available.","Heal yourself or an adjacent ally for 1d4. Use Skill to exchange places with an adjacent ally. Skill is available once per battle from round 2.","Instead of attacking, pull an enemy two hexes away one step towards you. Choose a straight line with an empty hex between you.","Create a hazard on empty ground within two hexes. Block a retreat or punish an enemy who takes the shortest route. Skill is available once per battle from round 2.","Blink to an empty hex within three steps. Cross a crowded line to threaten an exposed flank."],
+ ["Iron Husks resist the Behemoth’s push. Use their extra health to hold a contested hex while reinforcements catch up.","Shoot along a clear line at range 2–3. A ranged shot ends movement. Attacking an adjacent enemy leaves movement available.","Heal yourself or an adjacent ally for 1d4. Use Skill to fully repair an adjacent wounded ally. Save it for a badly damaged Colossus. Skill is available once per battle from round 2.","Ignore cover when attacking. Send the Colossus against enemies who rely on protection to hold their ground.","Grant other allies within two hexes +2 speed for the round. Give slower allies a head start before they move. Skill is available once per battle from round 2.","Grant an adjacent ally 1 armour for the round. Protect a front-line fighter before the enemy can strike."],
+ ["On a damaging hit, slow the survivor by 1 MP. Strike before the enemy moves to limit their escape.","Shoot along a clear line at range 2–3. A ranged shot ends movement. Attacking an adjacent enemy leaves movement available.","Heal yourself or an adjacent ally for 1d4. Use Skill on your own hex to restore 3 HP to each adjacent ally. Skill is available once per battle from round 2.","Instead of attacking, pull an enemy two hexes away one step towards you. Choose a straight line with an empty hex between you.","Place mire on an empty ground hex within two steps. Choose a narrow approach to make the enemy spend extra movement. Skill is available once per battle from round 2.","Place mire on an empty ground hex within two steps. Choose a narrow approach to make the enemy spend extra movement."],
+ ["Move through an occupied hex to land directly beyond it. Pay the landing cost plus 1 MP and keep the destination clear.","Shoot along a clear line at range 2–3. A ranged shot ends movement. Attacking an adjacent enemy leaves movement available.","Heal yourself or an adjacent ally for 1d4. Use Skill to exchange places with an adjacent ally. Skill is available once per battle from round 2.","Slow a surviving target by 2 MP on hit. Strike a mobile enemy before it can reach your fragile allies.","Grant other allies within two hexes +2 speed for the round. Give slower allies a head start before they move. Skill is available once per battle from round 2.","Blink to an empty hex within three steps. Cross a crowded line to threaten an exposed flank."],
+ ["","Shoot along a clear line at range 2–3. A ranged shot ends movement. Attacking an adjacent enemy leaves movement available. Hits slow survivors by 1 MP.","Heal yourself or an adjacent ally for 1d4. Use Skill to restore 5 HP to a wounded adjacent ally. Skill is available once per battle from round 2.","Retaliate for 2 damage when you survive an adjacent attack. Keep enemies close and shield the firing line.","Grant other allies within two hexes +1 attack damage for the round. Gather your Arbalists before calling the volley. Skill is available once per battle from round 2.","Mark an enemy within four hexes to increase the damage it takes by 1. Pick a target several Arbalists can reach."]
 ]
 func guide_text(copy,x,y,w,h):
  var line=Label.new()
@@ -681,7 +702,7 @@ func layout_guide(width):
    child.size=Vector2(original.size.x+extra*0.75,original.size.y)
 func choose_faction(index):
  guide_faction=index
- guide_role=0
+ guide_role=1 if index==8 else 0
  open_guide()
 func choose_role(index):
  guide_role=index
@@ -692,22 +713,27 @@ func open_guide():
  clear()
  var faction=guide_faction
  var data=preload("res://rules.gd").new()
- data.start([faction,1-faction],9,2,false,{"seed":1})
+ data.start([faction,data.practice_opponent(faction)],9,2,false,{"seed":1})
  label("F A C T I O N S",80,36,500,46,23).modulate=Color("e1c58d")
- for i in 2:
-  var tab=btn(game.N[i],80+i*340,106,322,choose_faction.bind(i))
-  if i==faction:tab.modulate=Color("e1c58d")
- label(game.N[faction],80,190,630,72,40).modulate=Color(colors[faction])
+ var picker=opt(game.N,80,106,faction)
+ picker.name="FactionPicker"
+ picker.size.x=394
+ picker.item_selected.connect(choose_faction)
+ var accent=Color(colors[faction]) if faction<colors.size() else Color("dfbb83")
+ label(game.N[faction],80,190,630,72,40).modulate=accent
  guide_text(HISTORY[faction],80,282,554,180)
  label("Battlefield tactics",80,472,530,44,24).modulate=Color("e1c58d")
  guide_text(TACTICS[faction],80,538,554,170)
  for k in 6:
   var pick=btn(game.R[k],710+(k%3)*214,193+floori(k/3.0)*60,201,choose_role.bind(k))
+  if faction==8 and k==0:
+   pick.disabled=true
+   pick.text="No Grunts"
   if k==guide_role:
    pick.modulate=Color("e1c58d")
    pick.grab_focus()
  var unit=data.s.units[[0,8,5,3,4,7][guide_role]]
- label(unit.name,710,339,654,55,31).modulate=Color(colors[faction])
+ label(unit.name,710,339,654,55,31).modulate=accent
  var reach="1–3" if unit.k==1 else "1"
  label("%d HP     %d MP     %s damage     Range %s"%[unit.max,unit.m,data.dice_profile(unit.k),reach],710,411,670,46,21)
  guide_text(DOSSIER[faction][unit.k],710,482,625,240)
