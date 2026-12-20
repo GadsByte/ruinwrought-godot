@@ -85,7 +85,10 @@ func start(fs,size,mode,b,config={}):
    s.hp[i]+=h
    s.units.append({"kills":0,"losses":0,"dealt":0,"taken":0,"restored":0,"p":p,"i":i,"k":k,"f":f,"name":name,"help":skill,"h":h,"max":h,"m":m,"mp":m,"atk":true,"act":true,"done":false,"once":true,"react":true,"pin":false,"dead":false,"slow":0,"speed":0,"arm":0,"power":0,"mark":0,"drain":false,"cover":false,"bonus":0,"steps":0})
 func at(p):
- if s.has("titan") and p in s.body:return s.titan
+ if s.has("boss"):
+  if p in s.body:return s.boss
+  for echo in s.echoes:
+   if echo.p==p and echo.h:return echo
  for u in s.units:
   if u.p==p and (u.h>0 or u.dead):return u
  return {}
@@ -197,7 +200,7 @@ func evade(t):
    note(t.name+" evaded")
    t.react=false
    shift(t,dest)
-func cost(p):return 2 if s.tiles[p].owner>=0 or s.tiles[p].terrain=="~" else 1
+func cost(p):return 2 if (s.has("boss") and s.flood.has(p.y)) or s.tiles[p].owner>=0 or s.tiles[p].terrain=="~" else 1
 func movement_left(u):
  if s.preview and s.sel>=0 and s.units[s.sel]==u:
   return maxi(0,u.m+u.speed-u.slow)
@@ -235,7 +238,7 @@ func legal(u,a,p):
   if !u.atk or !enemy:return false
   if d==1:return true
   if u.k!=1 or d>3:return false
-  for x in s.units:
+  for x in s.units+s.get("echoes",[]):
    if x.h and x.p!=u.p and x.p!=p and dist(x.p,p)+dist(x.p,u.p)==d:return false
   return true
  if a=="Claim":return d==0 and s.tiles[p].owner==u.i and !s.tiles[p].spent and u.atk and u.act and u.steps==0
@@ -306,7 +309,7 @@ func skill(u,t,p):
 func resolve(a,p):
  if s.end or !s.tiles.has(p):return false
  var t=at(p)
- if (s.practice or s.has("titan")) and a=="Delay":return false
+ if (s.practice or s.has("boss")) and a=="Delay":return false
  if s.practice and a=="Example":
   if s.fs[0]>1 or s.sel>=0 or s.example_used:return false
   s.example_used=true
@@ -379,7 +382,9 @@ func resolve(a,p):
  s.rev+=1
  return true
 func available(u):
- if s.has("titan"):
+ if s.has("boss"):
+  for echo in s.echoes:
+   if echo.h and (legal(u,"Attack",echo.p) or legal(u,"Skill",echo.p)):return true
   for p in s.body:
    if legal(u,"Attack",p) or legal(u,"Skill",p):return true
  if legal(u,"Brace",u.p) or legal(u,"Claim",u.p) or legal(u,"Heal",u.p) or legal(u,"Skill",u.p):return true
@@ -392,7 +397,7 @@ func available(u):
    if legal(u,"Skill",p):return true
  return false
 func victory(limit):
- if s.has("titan"):return Titan.finished(self)
+ if s.has("boss"):return Titan.finished(self)
  if s.practice:return false
  var scores={}
  for u in s.units:
@@ -433,7 +438,7 @@ func advance():
   s.turn=next_seat(s.turn)
   for x in s.units:
    if x.h and !x.done and x.i==s.turn:return
- if s.has("titan"):Titan.resolve(self)
+ if s.has("boss"):Titan.resolve(self)
  if checkpoint() or victory(s.cap>0 and s.round>=s.cap):return
  s.round+=1
  note("New round")
@@ -451,8 +456,8 @@ func advance():
   x.power=0
   x.speed=0
   x.drain=false
- if s.has("titan"):
-  s.titan.mark=0
+ if s.has("boss"):
+  s.boss.mark=0
   Titan.warn(self)
  for j in s.n:
   s.first=next_seat(s.first)
@@ -462,7 +467,7 @@ func advance():
     return
 
 func next_seat(i):
- if s.practice or s.has("titan"):return 0
+ if s.practice or s.has("boss"):return 0
  return s.order[(s.order.find(i)+1)%s.n]
 
 func release_hold(u):
@@ -533,7 +538,7 @@ func formation(a,p):
  if a=="Lock":
   s.locked.append(seat)
   s.deploy=s.locked.size()<s.n
-  if s.has("titan"):
+  if s.has("boss"):
    s.deploy=false
    Titan.warn(self)
   s.placing=-1
@@ -638,12 +643,13 @@ func play(a,p):
   rng.state=random_state
   s.pending=prompt
   s.rev+=1
+ elif s.get("encounter",0) and !s.end: Titan.Catalog.refresh(self)
  return true
 
 func concede(seat):
  if s.practice:return false
  if s.end or s.deploy:return false
- if s.has("titan"):
+ if s.has("boss"):
   s.pending={}
   s.sel=-1
   s.end="Hunt abandoned"

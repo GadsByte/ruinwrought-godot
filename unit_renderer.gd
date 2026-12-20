@@ -24,7 +24,27 @@ static func render(view,s,r):
   elif x.dead:view.ink("†",v.x-4,v.y,22)
 
  # Draw warnings after tokens so occupied danger cells remain legible.
- if s.has("titan"):
+ if s.has("boss"):
+  for echo in s.echoes:
+   if echo.h:
+    var point=view.pos(echo.p)
+    view.draw_circle(point,r*.49,Color("b785cb"))
+    view.ink("E",point.x-7,point.y+7,20,"10191c")
+    view.draw_line(point+Vector2(-.45,.56)*r,point+Vector2(-.45+.9*echo.h/echo.max,.56)*r,Color.WHITE,3)
+  if s.difficulty<2:
+   for j in s.links.size():
+    var pair=s.links[j]
+    for p in pair:
+     var at=view.pos(p)+Vector2(.32,.36)*r
+     view.draw_circle(at,14,Color("142638"))
+     view.ink(["A","B"][j]+("!" if p==pair[1] else ""),at.x-8,at.y+6,16,"ffdf91")
+   if s.encounter==3:
+    for p in s.impact:
+     var at=view.pos(p)+Vector2(.36,.32)*r
+     view.ink("→" if s.flow>0 else "←",at.x-8,at.y,21,"ffffff")
+   for pair in s.echo_hits:
+    var echo=s.echoes[pair[0]]
+    if echo.h and !echo.pin:view.draw_dashed_line(view.pos(echo.p),view.pos(pair[1]),Color("ecacf8"),2,6)
   for i in s.danger.size():
    var v=view.pos(s.danger[i])
    var outline=PackedVector2Array()

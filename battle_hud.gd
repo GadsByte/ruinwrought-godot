@@ -98,7 +98,7 @@ func build(app):
  report.position=Vector2(40,36)
  report.size=Vector2(1230,630)
  rematch=button("Rematch",50,app.rematch)
- button("Change warband" if app.game.s.has("titan") else "Return to lobby",470,app.return_lobby)
+ button("Choose hunt" if app.game.s.has("boss") else "Return to lobby",470,app.return_lobby)
  button("Main menu",890,app.menu)
  hide_all()
 
@@ -115,7 +115,7 @@ func hide_all():
  for c in [hint,details,record,toggle,results,flash]:c.hide()
 
 static func summary(g):
- if g.s.has("titan"):return g.Titan.report(g)
+ if g.s.has("boss"):return g.Titan.report(g)
  var s=g.s
  var title="Draw" if s.winner<0 else "P%d • %s wins"%[s.winner+1,g.N[s.fs[s.winner]]]
  var rows=[title,"","%s victory condition   /   Round %d"%[s.result,s.round],""]
@@ -148,7 +148,7 @@ func refresh(app,u,prediction):
   results.show()
   if last_rev!=s.rev or !report.text:report.text=summary(g)
   rematch.disabled=app.net==2
-  rematch.text="Retry" if s.has("titan") else "Waiting for host" if app.net==2 else "Rematch"
+  rematch.text="Retry" if s.has("boss") else "Waiting for host" if app.net==2 else "Rematch"
   last_rev=s.rev
   return
  results.hide()
@@ -156,20 +156,23 @@ func refresh(app,u,prediction):
  var x=area.end.x+14
  var y=area.position.y+12
  var h=area.size.y-24
- if s.has("titan"):
+ if s.has("boss"):
   var at_risk=0
   for unit in s.units:
    if unit.h and unit.p in s.danger:at_risk+=1
-  app.ink("ENTOMBED TITAN    %d / %d HP"%[s.titan.h,s.titan.max],x+6,y+20,17,"efce94")
+  app.ink("%s   %d/%d HP"%[s.boss.name,s.boss.h,s.boss.max],x+6,y+20,16,"efce94")
   app.draw_rect(Rect2(x+6,y+32,290,6),Color("503531"))
-  app.draw_rect(Rect2(x+6,y+32,290.0*s.titan.h/s.titan.max,6),Color("ec916f"))
+  app.draw_rect(Rect2(x+6,y+32,290.0*s.boss.h/s.boss.max,6),Color("ec916f"))
   if s.warning:app.ink(s.warning,x+6,y+64,20,"ffa68a")
   if s.round==s.cap:app.ink("FINAL ROUND • Kill the Titan",x+6,y+65,19,"ff9678")
   elif s.difficulty<2:app.ink("Round end   /   %d threatened"%at_risk,x+6,y+90,17)
   else:app.ink("Round end   /   Tiles hidden",x+6,y+90,17)
   var left=s.cap-s.round+1
   var charge="Worldbreaker • %d rounds left"%left if left>1 else "Worldbreaker hits at round end"
-  app.ink(charge,x+6,y+116,17,"ff9678" if left<=2 else "efce94")
+  if s.encounter:
+   charge=["","Separate marked allies","Exchange linked positions","Flooded rows cost 2 MP","E • Destroy echoes to interrupt","Keep clear of the blade"][s.encounter]
+   if s.difficulty==2:charge="Hard • Attack name only"
+  app.ink(charge,x+6,y+116,17,"ff9678" if s.cap and left<=2 else "efce94")
   h-=132
   y+=132
  var compact=!expanded or app.aiming
@@ -183,11 +186,16 @@ func refresh(app,u,prediction):
   lines.append("Esc cancels targeting")
  var target=g.at(app.hover)
  var inspected=target if target and target.h else u
- if s.has("titan") and app.hover in s.danger:
-  lines.append("Impact %d • %dd6 at round end"%[1+s.danger.find(app.hover),s.dice])
+ if s.has("boss") and app.hover in s.danger:
+  if s.encounter:lines.append("Marked • "+s.pattern)
+  else:lines.append("Impact %d • %dd6 at round end"%[1+s.danger.find(app.hover),s.dice])
+ if s.has("boss") and s.flood.has(app.hover.y):lines.append("Flood • 2 MP through round %d"%s.flood[app.hover.y])
  if inspected.get("boss",false):
   lines.append(inspected.help)
   if inspected.mark:lines.append("Marked • +1 incoming damage")
+ elif inspected.has("id") and inspected.i==1 and s.has("boss"):
+  lines.append("Ink echo • %d/3 HP"%inspected.h)
+  lines.append(inspected.help)
  elif inspected:
   var a=inspected
   lines.append("P%d  •  %s"%[a.i+1,a.name])

@@ -317,7 +317,7 @@ func hud():
   if game.s.fs[0] in [0,1]:btn("Try reaction",0,0,155,practice_example).tooltip_text="Reset the scenario and trigger a reaction"
   btn("Factions",0,0,130,open_guide)
  else:
-  if !game.s.has("titan"):btn("Delay",0,0,110,delay)
+  if !game.s.has("boss"):btn("Delay",0,0,110,delay)
   concede_button=btn("Concede",0,0,130,confirm_concede)
   btn("Leave",0,0,110,menu)
 
@@ -448,9 +448,28 @@ func hunt_picker(parent,items,index):
  parent.add_child(picker)
  return picker
 
+const Hunts=preload("res://encounters.gd")
+var encounter_picker
+var encounter_index=0
+var hunt_title
+var hunt_brief
+var hunt_tip
+var hunt_meta
+
+func select_encounter(i):
+ encounter_index=i
+ hunt_title.text=Hunts.PROMISE[i]
+ hunt_brief.text=Hunts.BRIEF[i]
+ hunt_tip.text=Hunts.TIPS[i]
+ hunt_meta.text="Offline   •   Classic dice   •   "+("6 rounds" if i==0 else "No round limit")
+ for j in 2:
+  hunt_size.set_item_text(j,("%s   /   %d units   /   %d boss HP"%[["Standard","Expanded"][j],6+j*3,Hunts.HP[i]*(2+j)/2]))
+ show_hunt_rules(hunt_level.selected)
+
 func show_hunt_rules(index):
- var warnings="Only the attack name is shown." if index==2 else "Numbered hexes show where attacks land and in what order."
- var response="No shockwaves on Easy." if index==0 else "At 66% HP the Titan immediately deals 2d6 within one hex of its body. At 33% it strikes within two hexes."
+ var warnings="Only the attack name is shown." if index==2 else "Watch the numbered hexes before ending the round."
+ var response="No shockwaves on Easy." if index==0 else "At 66% and 33% HP, the Titan immediately deals 2d6 within one and then two hexes of its body."
+ if encounter_index:response="Easy reduces each boss or echo roll by 1, minimum 1." if index==0 else "Full damage. No turn limit."
  hunt_notes.text=warnings+" "+response
 
 func build_hunt_menu():
@@ -458,8 +477,10 @@ func build_hunt_menu():
  ui(hunt_layout,94,62,1233,610)
  hunt_layout.add_theme_constant_override("separation",19)
  hunt_copy(hunt_layout,"B O S S   H U N T S     /     S O L O",20,"e1c58d")
- hunt_copy(hunt_layout,"The Entombed Titan",46)
- hunt_copy(hunt_layout,"Slay the Titan by the end of round 6 or Worldbreaker destroys your army.",22,"efce94")
+ encounter_picker=hunt_picker(hunt_layout,Hunts.NAMES,encounter_index)
+ encounter_picker.add_theme_font_size_override("font_size",28)
+ encounter_picker.custom_minimum_size.y=60
+ hunt_title=hunt_copy(hunt_layout,"",21,"efce94")
  var row=HBoxContainer.new()
  row.add_theme_constant_override("separation",74)
  hunt_layout.add_child(row)
@@ -470,19 +491,20 @@ func build_hunt_menu():
  hunt_copy(left,"YOUR WARBAND",19,"83dbc1")
  hunt_faction=hunt_picker(left,game.N,hunt_index)
  hunt_size=hunt_picker(left,["Standard   /   6 units   /   60 boss HP","Expanded   /   9 units   /   90 boss HP"],hunt_format)
- hunt_level=hunt_picker(left,["Easy   /   Full warnings","Medium   /   Full warnings + shockwaves","Hard   /   Name only + shockwaves"],hunt_difficulty)
- hunt_copy(left,"Offline   •   Classic dice   •   6 rounds",17)
+ hunt_level=hunt_picker(left,["Easy   /   Full warnings","Medium   /   Full warnings","Hard   /   Attack name only"],hunt_difficulty)
+ hunt_meta=hunt_copy(left,"Offline   •   Classic dice   •   6 rounds",17)
  var right=VBoxContainer.new()
  right.size_flags_horizontal=Control.SIZE_EXPAND_FILL
  right.add_theme_constant_override("separation",14)
  row.add_child(right)
  hunt_copy(right,"END OF ROUND",19,"e1c58d")
- hunt_copy(right,"Earthshatter   •   1d6 on the ring around the Titan\nCleave   •   2d6 along three rays\nFalling Ruin   •   1d6 on four hexes",20)
- hunt_copy(right,"Attack any bronze hex. All seven share one health pool.",18)
+ hunt_brief=hunt_copy(right,"",20)
+ hunt_tip=hunt_copy(right,"",18)
  hunt_copy(right,"WARNINGS AND REACTIONS",18,"e1c58d")
  hunt_notes=hunt_copy(right,"",18)
  hunt_level.item_selected.connect(show_hunt_rules)
- show_hunt_rules(hunt_difficulty)
+ encounter_picker.item_selected.connect(select_encounter)
+ select_encounter(encounter_index)
  btn("Deploy warband",962,770,365,start_hunt)
 
 var hunt_faction
@@ -499,17 +521,17 @@ func start_hunt():
  retry_hunt()
 
 func retry_hunt():
- game.Titan.setup(game,hunt_index,6 if hunt_format==0 else 9,hunt_difficulty)
+ game.Titan.setup(game,hunt_index,6 if hunt_format==0 else 9,hunt_difficulty,encounter_index)
  hover=Vector2i(-100,-100)
  hud()
 
 func rematch():
- if game.s.has("titan"):
+ if game.s.has("boss"):
   retry_hunt()
   return
  matches.replay(self)
 func return_lobby():
- if game.s.has("titan"):
+ if game.s.has("boss"):
   menu()
   navigate("hunts")
   return
@@ -639,11 +661,11 @@ func _draw():
  elif s.pending:
   hud_text("P%d • %s • click green hex%s"%[game.actor()+1,s.pending.title,("  %ds"%ceili(timer)) if net and s.pending.optional else ""],545,51,18,colors[game.actor()])
  else:hud_text(s.end if s.end else "P%d   %s"%[s.turn+1,game.N[s.fs[s.turn]]],600,51,22,colors[s.turn])
- hud_text("Hunt • "+game.Titan.LEVELS[s.difficulty] if s.has("titan") else "Test Battle" if s.practice else "Hotseat" if !net else "You • P%d"%(me+1),1200,51)
+ hud_text("Hunt • "+game.Titan.LEVELS[s.difficulty] if s.has("boss") else "Test Battle" if s.practice else "Hotseat" if !net else "You • P%d"%(me+1),1200,51)
  if s.deploy:
-  if s.has("titan"):
-   hud_text("Entombed Titan • %d HP"%s.titan.h,1120,208,20,"e1c58d")
-   hud_text("Attack any bronze hex.",1120,246)
+  if s.has("boss"):
+   hud_text("%s • %d HP"%[s.boss.name,s.boss.h],1120,208,16,"e1c58d")
+   hud_text("Target the ringed boss.",1120,246)
    hud_text("Lock to begin • "+game.Titan.LEVELS[s.difficulty],1120,280)
   hud_text("DEPLOYMENT   P%d"%(game.actor()+1),1120,130,20,"e1c58d")
   hud_text("Choose a preset or rearrange",1120,425,17)

@@ -243,7 +243,7 @@ func run():
  app.send("Lock",Vector2i.ZERO)
  await process_frame
  await process_frame
- var titan=g.s.titan
+ var titan=g.s.boss
  var heavy=g.s.units[3]
  heavy.p=titan.p+Vector2i.LEFT*2+Vector2i.DOWN
  var aim=heavy.p+Vector2i.RIGHT
@@ -258,7 +258,7 @@ func run():
  for unit in g.s.units:unit.done=true
  var last=g.s.units[0]
  last.done=false
- last.p=g.s.titan.p+Vector2i.LEFT*2
+ last.p=g.s.boss.p+Vector2i.LEFT*2
  g.Titan.warn(g,1)
  app.send("Select",last.p)
  app.finish()
@@ -271,12 +271,12 @@ func run():
  app.finish()
  assert(g.s.end=="Warband fallen")
  app.rematch()
- assert(g.s.deploy and g.s.titan.h==60 and !g.s.end)
+ assert(g.s.deploy and g.s.boss.h==60 and !g.s.end)
  app.send("Lock",Vector2i.ZERO)
- g.s.titan.h=1
- g.s.units[0].p=g.s.titan.p+Vector2i.LEFT*2
+ g.s.boss.h=1
+ g.s.units[0].p=g.s.boss.p+Vector2i.LEFT*2
  app.send("Select",g.s.units[0].p)
- app.send("Attack",g.s.titan.p+Vector2i.LEFT)
+ app.send("Attack",g.s.boss.p+Vector2i.LEFT)
  assert(g.s.end=="Titan slain" and g.s.danger.is_empty())
  await process_frame
  await process_frame
@@ -301,21 +301,56 @@ func run():
    check_deadline(difficulty,roster,true)
  print("Worldbreaker deadline checks passed")
  print("Titan hunt checks passed")
+ app.menu()
+ app.navigate("hunts")
+ for encounter in range(1,6):
+  app.encounter_picker.select(encounter)
+  app.encounter_picker.item_selected.emit(encounter)
+  await process_frame
+  await process_frame
+  assert(app.hunt_layout.get_rect().end.y<app.back_button.position.y)
+  app.start_hunt()
+  app.send("Lock",Vector2i.ZERO)
+  assert(app.game.s.encounter==encounter)
+  await process_frame
+  app.send("Concede",Vector2i.ZERO)
+  await process_frame
+  app.rematch()
+  assert(app.game.s.deploy and app.game.s.encounter==encounter)
+  app.return_lobby()
+  for army in [6,9]:
+   for faction in 9:
+    var sim=load("res://rules.gd").new()
+    sim.Titan.setup(sim,faction,army,faction%3,encounter)
+    assert(sim.play("Lock",Vector2i.ZERO))
+    assert(sim.s.units.size()==army and sim.s.cap==0)
+    for turn in 5:
+     if sim.s.end:break
+     if sim.s.difficulty==2:assert(sim.s.danger.is_empty())
+     sim.Titan.resolve(sim)
+     if sim.Titan.finished(sim):break
+     sim.s.round+=1
+     sim.Titan.warn(sim)
+   if !play_full_hunt(army,encounter):
+    push_error("Hunt failed: "+str([army,encounter]))
+    quit(1)
+    return
+ print("All six hunt checks passed")
  print("Presentation checks passed")
  print("Practice scenarios passed")
  print("All seven battlefield sizes fit the initial viewport")
  quit()
 
 # Use ordinary inputs only, with repeatable dice and no HP or position edits.
-func play_full_hunt(army_size):
+func play_full_hunt(army_size,encounter=0):
  var g=load("res://rules.gd").new()
  g.rng.seed=724
- g.Titan.setup(g,8,army_size)
+ g.Titan.setup(g,8,army_size,0,encounter)
  if !g.play("Lock",Vector2i.ZERO):return false
  for step in 600:
   var s=g.s
   if s.end:
-   print("Full hunt ",army_size," • ",s.end," in round ",s.round)
+   print("Full hunt ",s.boss.name," ",army_size," • ",s.end," in round ",s.round)
    return s.winner==0
   if s.sel<0:
    for unit in s.units:
@@ -332,10 +367,10 @@ func play_full_hunt(army_size):
     dest=tile
     break
   if cmd=="End" and (actor.atk or actor.p in s.danger):
-   var best=g.dist(actor.p,s.titan.p)+10*int(actor.p in s.danger)
+   var best=g.dist(actor.p,s.boss.p)+10*int(actor.p in s.danger)
    for d in g.D:
     var cell=actor.p+d
-    var score=g.dist(cell,s.titan.p)+10*int(cell in s.danger)
+    var score=g.dist(cell,s.boss.p)+10*int(cell in s.danger)
     if score<best and g.legal(actor,"Move",cell):
      best=score
      cmd="Move"
@@ -348,7 +383,7 @@ func check_shockwaves(level,army):
  g.Titan.setup(g,0,army,level)
  assert(g.play("Lock",Vector2i.ZERO))
  var s=g.s
- var boss=s.titan
+ var boss=s.boss
  for die in [1,3,5]:
   g.Titan.warn(g,die)
   assert(s.impact.size()=={1:12,3:6,5:4}[die])
@@ -399,9 +434,9 @@ func check_deadline(level,army,kill):
   var unit=s.units[i]
   assert(!s.end and g.play("Select",unit.p))
   if kill and i==army-1:
-   unit.p=s.titan.p+Vector2i.LEFT*2
-   s.titan.h=1
-   assert(g.play("Attack",s.titan.p+Vector2i.LEFT))
+   unit.p=s.boss.p+Vector2i.LEFT*2
+   s.boss.h=1
+   assert(g.play("Attack",s.boss.p+Vector2i.LEFT))
   else:assert(g.play("End",Vector2i.ZERO))
  assert(s.round==6 and s.end==("Titan slain" if kill else "Worldbreaker unleashed"))
  for unit in s.units:assert((unit.h>0)==kill)

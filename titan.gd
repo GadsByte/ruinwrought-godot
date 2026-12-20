@@ -1,10 +1,10 @@
 extends RefCounted
-# One target, seven occupied cells. Keep the boss out of the player activation list.
+const Catalog=preload("res://encounters.gd")
 const DEADLINE=6
 const ULTIMATE="Worldbreaker"
 const LEVELS=["Easy","Medium","Hard"]
-static func setup(g,faction,army,difficulty=0):
- g.start([faction,0],army,2,false,{"solo":true,"cap":DEADLINE,"control":false})
+static func setup(g,faction,army,difficulty=0,encounter=0):
+ g.start([faction,0],army,2,false,{"solo":true,"cap":DEADLINE if encounter==0 else 0,"control":false})
  var s=g.s
  s.turn=0
  s.first=0
@@ -16,22 +16,29 @@ static func setup(g,faction,army,difficulty=0):
   tile.terrain=""
  var boss=s.units[army+3]
  s.units.resize(army)
- boss.name="Entombed Titan"
+ s.encounter=encounter
+ s.links=[]
+ s.echoes=[]
+ s.echo_hits=[]
+ s.flood={}
+ s.faces=6
+ boss.name=Catalog.NAMES[encounter]
  boss.boss=true
  boss.f=-1
  boss.p=g.hex(4,4)
- boss.max=60 if army==6 else 90
+ boss.max=Catalog.HP[encounter]*(2 if army==6 else 3)/2
  boss.h=boss.max
  boss.m=0
  boss.mp=0
  boss.help="One target. Immune to push, pull, Pin and slow."
- s.titan=boss
+ s.boss=boss
  s.difficulty=difficulty
  s.waves=0
  s.impact=[]
  s.warning=""
  s.body=[boss.p]
- for direction in g.D:s.body.append(boss.p+direction)
+ if !encounter:
+  for direction in g.D:s.body.append(boss.p+direction)
  s.danger=[]
  s.pattern=""
  s.dice=1
@@ -41,6 +48,9 @@ static func setup(g,faction,army,difficulty=0):
 
 static func warn(g,forced=0):
  var s=g.s
+ if s.encounter:
+  Catalog.warn(g)
+  return
  if s.round>=s.cap:
   s.pattern=ULTIMATE
   s.impact=[]
@@ -48,7 +58,7 @@ static func warn(g,forced=0):
   s.warning=""
   g.note("Final round • Slay the Titan before Worldbreaker strikes.")
   return
- var origin=s.titan.p
+ var origin=s.boss.p
  var die=forced if forced else g.rng.randi_range(1,6)
  s.impact=[]
  s.dice=1
@@ -83,17 +93,20 @@ static func warn(g,forced=0):
 
 static func resolve(g):
  var s=g.s
+ if s.encounter:
+  Catalog.resolve(g)
+  return
  if s.round>=s.cap:
-  if !s.titan.h:return
+  if !s.boss.h:return
   # This is the encounter deadline, independent of saves and mitigation.
   for unit in s.units:
    if unit.h:
     unit.taken+=unit.h
-    s.titan.dealt+=unit.h
+    s.boss.dealt+=unit.h
     unit.h=0
     unit.dead=true
     unit.losses+=1
-    s.titan.kills+=1
+    s.boss.kills+=1
   s.worldbreaker=true
   g.note("Worldbreaker struck. The entire warband was destroyed.")
   return
@@ -104,44 +117,45 @@ static func resolve(g):
   var damage=g.rng.randi_range(1,6)
   if s.dice==2:damage+=g.rng.randi_range(1,6)
   var old=target.h
-  g.hit(target,damage,false,s.titan)
+  g.hit(target,damage,false,s.boss)
   if target.h and target.h<old:
    g.evade(target)
-   if target.f==8 and target.k==3 and g.dist(target.p,s.titan.p)==2:
-    g.hit(s.titan,2,false,target)
-  if !s.titan.h:break
+   if target.f==8 and target.k==3 and g.dist(target.p,s.boss.p)==2:
+    g.hit(s.boss,2,false,target)
+  if !s.boss.h:break
 
 # A burst is part of the damage command. Replay and rollback include
 # its threshold flags, rolls, saves and evades just like an ordinary strike.
 static func retaliate(g,previous):
  var s=g.s
- if s.difficulty==0:return
- while s.titan.h>0 and s.waves<2:
-  var threshold=[66,33][s.waves]*s.titan.max
-  if previous*100<=threshold or s.titan.h*100>threshold:return
+ if s.encounter or s.difficulty==0:return
+ while s.boss.h>0 and s.waves<2:
+  var threshold=[66,33][s.waves]*s.boss.max
+  if previous*100<=threshold or s.boss.h*100>threshold:return
   s.waves+=1
   var reach=s.waves
   var victims=[]
   for unit in s.units:
-   if unit.h and g.dist(unit.p,s.titan.p)<=reach+1:victims.append(unit)
+   if unit.h and g.dist(unit.p,s.boss.p)<=reach+1:victims.append(unit)
   g.note("Titan shockwave • radius %d • 2d6 • %d caught"%[reach,victims.size()])
   var counters=[]
   for unit in victims:
    var old=unit.h
-   g.hit(unit,g.rng.randi_range(1,6)+g.rng.randi_range(1,6),false,s.titan)
+   g.hit(unit,g.rng.randi_range(1,6)+g.rng.randi_range(1,6),false,s.boss)
    if unit.h and unit.h<old:
     g.evade(unit)
-    if unit.f==8 and unit.k==3 and g.dist(unit.p,s.titan.p)==2:counters.append(unit)
+    if unit.f==8 and unit.k==3 and g.dist(unit.p,s.boss.p)==2:counters.append(unit)
   for unit in counters:
-   if s.titan.h:g.hit(s.titan,2,false,unit)
+   if s.boss.h:g.hit(s.boss,2,false,unit)
 
 static func finished(g):
  var s=g.s
- if s.titan.h:
+ if s.boss.h:
   for x in s.units:
    if x.h:return false
- s.winner=0 if !s.titan.h else -1
- s.end="Titan slain" if !s.titan.h else "Warband fallen"
+ s.winner=0 if !s.boss.h else -1
+ s.end="Titan slain" if !s.boss.h else "Warband fallen"
+ if s.encounter and !s.boss.h:s.end="Hunt won"
  if s.get("worldbreaker",false):s.end="Worldbreaker unleashed"
  s.result="Boss Hunt"
  s.danger=[]
@@ -154,4 +168,4 @@ static func report(g):
  for x in s.units:
   if x.h:alive+=1
   healed+=x.restored
- return "\n\n".join([s.end.to_upper()+"   /   ENTOMBED TITAN",LEVELS[s.difficulty]+"   /   "+g.N[s.fs[0]]+"   •   Round "+str(s.round),"Survivors   %d / %d"%[alive,s.army],"Titan HP   %d / %d"%[s.titan.h,s.titan.max],"Damage dealt   %d     •     Healing   %d"%[s.titan.taken,healed],"Final events","\n".join(s.log.slice(0,5))])
+ return "\n\n".join([s.end.to_upper()+"   /   "+s.boss.name.to_upper(),LEVELS[s.difficulty]+"   /   "+g.N[s.fs[0]]+"   •   Round "+str(s.round),"Survivors   %d / %d"%[alive,s.army],"Boss HP   %d / %d"%[s.boss.h,s.boss.max],"Damage dealt   %d     •     Healing   %d"%[s.boss.taken,healed],"Final events","\n".join(s.log.slice(0,5))])
