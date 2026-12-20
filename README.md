@@ -1,8 +1,8 @@
-# Ruinwrought | GDD 0.9 alignment branch
+# Ruinwrought | GDD 0.10 alignment branch
 
 Open project.godot in Godot 4.8 and press F5. Standard six-unit armies and classic dice are selected initially. Expanded adds a fourth infantry unit, a Specialist and a faction Ranger (nine units total). Gallows uses ranged infantry. Fixed and bounded modes, Brace, Delay, Breaker and later factions are experimental. Secondary rolls use dice in every mode.
 
-Choose the round limit (0 disables Time Victory), Objective Victory and online reaction seconds. Skirmish is always enabled. Before battle each seat selects Line, Guard or Flank, or clicks a unit and then a highlighted start slot to move or swap. Lock hands off to the next seat. Deployment is visible. Initiative uses d6 with ties rerolled and first seat rotates.
+Choose Local Play or Online Play. Toggle Time Victory and choose its round limit, Objective Victory and online reaction seconds. Skirmish is always enabled. Before battle each seat selects Line, Guard or Flank, or clicks a unit and then a highlighted start slot to move or swap. Lock hands off to the next seat. Deployment is visible. Initiative uses d6 with ties rerolled and first seat rotates.
 
 Select a ready unit and click highlighted tiles. Attack is melee for the Projector. Arc replaces it and targets a facing. Claim on your own unused objective before other actions. Click a green hex to choose a reward recipient, accept a rescue or evade. Decline skips an optional reaction. Local play has no timer. Online expiry declines. Hold your own objective continuously with the same unit over three round ends to win if enabled. Concede twice to confirm during battle. Leave disconnects the session.
 

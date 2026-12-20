@@ -51,6 +51,15 @@ func clear():
   remove_child(panel)
   panel.queue_free()
  panel=Control.new()
+ panel.theme=Theme.new()
+ panel.theme.default_font_size=18
+ for style in ["normal","hover","pressed","focus"]:
+  var box=StyleBoxFlat.new()
+  box.bg_color=Color("203034") if style=="normal" else Color("364449")
+  box.border_color=Color("d4b57c") if style!="normal" else Color("415154")
+  box.set_border_width_all(2 if style=="focus" else 1)
+  box.draw_center=style!="focus"
+  panel.theme.set_stylebox(style,"Button",box)
  add_child(panel)
  queue_redraw()
 func _ready():
@@ -58,7 +67,7 @@ func _ready():
  RenderingServer.set_default_clear_color(Color("10191c"))
  multiplayer.peer_connected.connect(connected)
  multiplayer.server_disconnected.connect(func():menu("Host disconnected"))
- multiplayer.connection_failed.connect(func():menu("Connection failed"))
+ multiplayer.connection_failed.connect(func():retry_connection("Connection failed. Check the address and retry."))
  multiplayer.peer_disconnected.connect(func(id):
   if net==1 and id in seats:menu("Player disconnected • session closed"))
  menu("")
@@ -71,55 +80,152 @@ func menu(msg=""):
  seats=[1]
  me=0
  clear()
+ screens={}
+ var start=panel.get_child_count()
  label("R U I N W R O U G H T",90,48,1100,90,52).modulate=Color("e1c58d")
  label("THE WORLD ENDED.    THE WAR DID NOT.",94,140,900,40)
- label("SKIRMISH    /    HOST OPTIONS",94,234,500,32)
+ btn("Local Play",94,284,370,func():navigate("local"))
+ btn("Online Play",94,346,370,func():navigate("online"))
+ btn("Settings",94,454,370,func():navigate("settings"))
+ btn("How to Play",94,516,370,func():navigate("help"))
+ btn("Quit",94,578,370,func():get_tree().quit())
+ screens.title=panel.get_children().slice(start)
+ start=panel.get_child_count()
+ label("Online Play",94,84,900,75,46)
+ btn("Host Game",94,284,370,func():navigate("host"))
+ btn("Join Game",94,346,370,func():navigate("join"))
+ screens.online=panel.get_children().slice(start)
+ start=panel.get_child_count()
+ label("Join Game",94,84,900,75,46)
+ label("Host address",94,230,450,40)
+ address=LineEdit.new()
+ address.text="127.0.0.1"
+ ui(address,94,284,450,46)
+ btn("Connect",94,350,300,join)
+ label("Direct connection   /   ENet UDP 24568",94,430,800,40)
+ screens.join=panel.get_children().slice(start)
+ start=panel.get_child_count()
+ label("Settings",94,84,900,75,46)
+ btn("Toggle fullscreen",94,284,370,func():
+  get_window().mode=Window.MODE_WINDOWED if get_window().mode==Window.MODE_FULLSCREEN else Window.MODE_FULLSCREEN)
+ screens.settings=panel.get_children().slice(start)
+ start=panel.get_child_count()
+ label("How to Play",94,84,900,75,46)
+ label("Choose a formation or click a unit and a green tile to swap. Lock to continue.\n\nSelect a ready unit. Move before or after attacking and using a skill.\nEnd activation to pass. Click a green hex to react or choose Decline.\n\nEliminate all rivals or hold your own objective with one unit for three round ends.\nTime Victory compares remaining health as a share of starting health.\n\nUse the wheel to zoom and right drag to pan.",94,220,1260,480,23)
+ screens.help=panel.get_children().slice(start)
+ start=panel.get_child_count()
+ heading=label("",94,68,1100,78,46)
+ label("BATTLEFIELD",94,210,370,38).modulate=Color("e1c58d")
+ label("FACTIONS",530,174,400,38).modulate=Color("e1c58d")
+ seat_labels=[]
  count=opt(["2 players","3 players","4 players","5 players","6 players","7 players","8 players"],94,282)
- size=opt(["6 units • Standard","9 units • Expanded"],94,338)
+ size=opt(["6 units • Standard","9 units • Expanded"],94,323)
  mode=opt(["Fixed damage","Bounded  ±1","Classic dice"],94,394,2)
  breaker=CheckBox.new()
  breaker.text="Experimental Breaker"
  deployment=CheckBox.new()
- deployment.text="Deployment • manual or preset"
+ deployment.text=""
  deployment.disabled=true
  deployment.button_pressed=true
- ui(deployment,94,565,350,40)
+ panel.add_child(deployment)
+ advanced=CheckBox.new()
+ advanced.text="Advanced rules"
+ ui(advanced,94,395,350,40)
+ advanced.toggled.connect(func(on):
+  mode.visible=on
+  breaker.visible=on)
+ mode.position.y=447
+ timed=CheckBox.new()
+ timed.text="Time Victory"
+ ui(timed,820,610,160,40)
+ timed.button_pressed=true
+ timed.toggled.connect(func(on):limit.visible=on)
+ label("Skirmish   •   Required",94,610,350,40)
  control=CheckBox.new()
  control.text="Objective Victory"
  control.button_pressed=true
- ui(control,530,618,250,32)
- label("Rounds (0 off)",810,612,160,32,16)
+ ui(control,530,610,250,32)
+
  limit=SpinBox.new()
+ limit.min_value=1
+ limit.suffix="rounds"
  limit.max_value=999
- ui(limit,960,610,105,36)
- label("Reaction sec",1080,612,140,32,16)
+ ui(limit,970,610,130,36)
+ reaction_label=label("Reaction sec",1110,610,130,36,16)
  seconds=SpinBox.new()
  seconds.min_value=1
  seconds.max_value=600
  seconds.value=30
- ui(seconds,1210,610,95,36)
+ ui(seconds,1240,610,100,36)
  size.item_selected.connect(func(_i):update_seats(count.selected))
- ui(breaker,94,456,370,40)
+ ui(breaker,94,505,370,40)
  picks=[]
  for i in 8:
   var x=530+395*(i%2)
   var y=234+94*floori(i/2.0)
-  label("P%d"%(i+1),x,y,60,44).modulate=Color(colors[i])
+  seat_labels.append(label("P%d"%(i+1),x,y,50,44))
+  seat_labels[i].modulate=Color(colors[i])
   picks.append(opt(game.N,x+50,y,i))
- map_info=label("",94,510,400,40,17)
+ map_info=label("",94,154,400,40,17)
  count.item_selected.connect(update_seats)
  update_seats(0)
- btn("Local hotseat",94,680,245,begin)
- btn("Host online",358,680,245,host)
- address=LineEdit.new()
- address.text="127.0.0.1"
- ui(address,710,680,300,46)
- btn("Join by IP",1026,680,245,join)
- info=label(msg,94,730,1250,60,21)
- label("ENet   /   UDP 24568      •      Host sets all armies. Match starts when every seat connects.",94,812,1280,38)
+ proceed=btn("",935,770,390,func():
+  if screen=="host":host()
+  else:begin())
+ screens.local=panel.get_children().slice(start)
+ screens.host=screens.local
+ back_button=btn("Back",94,770,200,go_back)
+ info=label(msg,94,690,1240,52,21)
+ navigate("title")
+ info.text=msg
+var screens={}
+var screen=""
+var seat_labels=[]
+var heading
+var advanced
+var timed
+var proceed
+var back_button
+var reaction_label
+func navigate(page):
+ screen=page
+ for c in panel.get_children():c.hide()
+ for c in screens[page]:c.show()
+ back_button.visible=page!="title"
+ info.show()
+ info.text=""
+ if page in ["local","host"]:
+  deployment.hide()
+  heading.text="Local Play" if page=="local" else "Host Game"
+  proceed.text="Continue to Deployment" if page=="local" else "Host Game"
+  seconds.visible=page=="host"
+  reaction_label.visible=seconds.visible
+  limit.visible=timed.button_pressed
+  mode.visible=advanced.button_pressed
+  breaker.visible=advanced.button_pressed
+  show_seats()
+ for c in screens[page]:
+  if c.visible and c.focus_mode==Control.FOCUS_ALL:
+   c.grab_focus()
+   break
+func go_back():
+ if net:
+  retry_connection("")
+  return
+ navigate("online" if screen in ["host","join"] else "title")
+func retry_connection(message):
+ net=0
+ seats=[1]
+ multiplayer.multiplayer_peer=OfflineMultiplayerPeer.new()
+ navigate(screen)
+ info.text=message
+func show_seats():
+ for i in 8:
+  picks[i].visible=i<count.selected+2
+  seat_labels[i].visible=picks[i].visible
 func update_seats(n):
  limit.value=8+n+size.selected*2
- for i in 8:picks[i].disabled=i>=n+2
+ show_seats()
  var dimensions=game.Layout.dimensions(n+2)
  map_info.text="%d × %d hexes  •  %d tiles"%[dimensions.x,dimensions.y,dimensions.x*dimensions.y]
 func host():
@@ -142,7 +248,8 @@ func wait_screen(t):
  for c in panel.get_children():c.hide()
  info.show()
  info.text=t
- btn("Cancel",94,620,180,menu)
+ back_button.show()
+ back_button.grab_focus()
 func connected(id):
  if net!=1:return
  seats.append(id)
@@ -153,7 +260,7 @@ func connected(id):
 func begin():
  var fs=[]
  for i in count.selected+2:fs.append(picks[i].selected)
- game.start(fs,6 if size.selected==0 else 9,mode.selected,breaker.button_pressed,{"deploy":deployment.button_pressed and "--probe" not in OS.get_cmdline_user_args(),"control":control.button_pressed,"cap":int(limit.value),"seconds":int(seconds.value)})
+ game.start(fs,6 if size.selected==0 else 9,mode.selected,breaker.button_pressed,{"deploy":deployment.button_pressed and "--probe" not in OS.get_cmdline_user_args(),"control":control.button_pressed,"cap":int(limit.value) if timed.button_pressed else 0,"seconds":int(seconds.value)})
  prompt_rev=-1
  hud()
  sync()
@@ -233,6 +340,9 @@ func radius():
 func pos(p):
  return Vector2(550,437)+pan+Vector2(sqrt(3.0)*(p.x+p.y*0.5-(game.s.w-0.5)/2),1.5*(p.y-(game.s.height-1)/2.0))*radius()
 func _unhandled_input(e):
+ if !game.s and e.is_action_pressed("ui_cancel") and screen!="title":
+  go_back()
+  return
  if !game.s:return
  if e is InputEventMouseMotion:
   if not Rect2(0,84,1100,706).has_point(e.position):

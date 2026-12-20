@@ -5,10 +5,17 @@ func run():
  var app=load("res://main.tscn").instantiate()
  root.add_child(app)
  await process_frame
+ assert(app.screen=="title" and !app.address.visible)
+ app.navigate("join")
+ assert(app.address.visible and !app.count.visible)
+ app.go_back()
+ assert(app.screen=="online")
  for n in range(2,9):
+  app.navigate("local")
+  assert(!app.address.visible and !app.seconds.visible)
   app.count.select(n-2)
   app.update_seats(n-2)
-  app.deployment.button_pressed=false
+  for i in 8:assert(app.picks[i].visible==(i<n))
   app.begin()
   var state=app.game.s
   assert(state.n==n)
@@ -19,6 +26,9 @@ func run():
    assert(v.y-r>=84 and v.y+r<=790)
    app.board.tile(p,v,r,"aaaaaa")
   assert(app.board.tiles.size()==state.w*state.height)
+  assert(state.deploy)
+  for seat in n:app.send("Lock",Vector2i.ZERO)
+  assert(!state.deploy)
   var first=state.turn
   app.send("Select",state.units[first*6].p)
   app.finish()
