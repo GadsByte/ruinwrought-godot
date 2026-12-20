@@ -121,10 +121,12 @@ func menu(msg=""):
  hunt_faction.size.x=395
  hunt_size=opt(["Standard   /   6 units   /   60 boss HP","Expanded   /   9 units   /   90 boss HP"],94,436,hunt_format)
  hunt_size.size.x=395
- label("Offline   •   Classic dice   •   No round limit",94,506,480,44,17)
+ hunt_level=opt(["Easy   /   Show attack and tiles","Medium   /   Attack name only","Hard   /   No advance warning"],94,500,hunt_difficulty)
+ hunt_level.size.x=395
+ label("Offline   •   Classic dice   •   No round limit",94,561,480,44,17)
  label("ATTACKS   /   END OF ROUND",584,310,700,42).modulate=Color("e1c58d")
  label("Earthshatter   •   1d6 on the ring around its body\nCleave   •   2d6 along three rays\nFalling Ruin   •   1d6 on four hexes",584,368,764,130,21)
- label("Move off the numbered hexes before your last unit finishes.\nThe Titan strikes in number order. Brace to reduce a hit.\nAttack any bronze hex. All seven share one health pool.\nThe Titan cannot be pushed, pulled, pinned or slowed.",584,522,790,146,19)
+ label("Easy shows numbered danger hexes. Medium and Hard add\nimmediate shockwaves when the Titan falls to 66% and 33%.\nThey deal 2d6 within one and then two hexes of its body.\nAttack any bronze hex. All seven share one health pool.",584,522,790,146,19)
  btn("Deploy warband",962,770,365,start_hunt)
  screens.hunts=panel.get_children().slice(start)
  start=panel.get_child_count()
@@ -445,14 +447,17 @@ var hunt_faction
 var hunt_size
 var hunt_index=0
 var hunt_format=0
+var hunt_level
+var hunt_difficulty=0
 
 func start_hunt():
  hunt_index=hunt_faction.selected
  hunt_format=hunt_size.selected
+ hunt_difficulty=hunt_level.selected
  retry_hunt()
 
 func retry_hunt():
- game.Titan.setup(game,hunt_index,6 if hunt_format==0 else 9)
+ game.Titan.setup(game,hunt_index,6 if hunt_format==0 else 9,hunt_difficulty)
  hover=Vector2i(-100,-100)
  hud()
 
@@ -592,12 +597,12 @@ func _draw():
  elif s.pending:
   hud_text("P%d • %s • click green hex%s"%[game.actor()+1,s.pending.title,("  %ds"%ceili(timer)) if net and s.pending.optional else ""],545,51,18,colors[game.actor()])
  else:hud_text(s.end if s.end else "P%d   %s"%[s.turn+1,game.N[s.fs[s.turn]]],600,51,22,colors[s.turn])
- hud_text("Boss Hunt" if s.has("titan") else "Test Battle" if s.practice else "Hotseat" if !net else "You • P%d"%(me+1),1200,51)
+ hud_text("Hunt • "+game.Titan.LEVELS[s.difficulty] if s.has("titan") else "Test Battle" if s.practice else "Hotseat" if !net else "You • P%d"%(me+1),1200,51)
  if s.deploy:
   if s.has("titan"):
    hud_text("Entombed Titan • %d HP"%s.titan.h,1120,208,20,"e1c58d")
    hud_text("Attack any bronze hex.",1120,246)
-   hud_text("Lock to see the first warning.",1120,280)
+   hud_text("Lock to begin • "+game.Titan.LEVELS[s.difficulty],1120,280)
   hud_text("DEPLOYMENT   P%d"%(game.actor()+1),1120,130,20,"e1c58d")
   hud_text("Choose a preset or rearrange",1120,425,17)
   hud_text("units on the green tiles.",1120,450,17)

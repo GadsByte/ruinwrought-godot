@@ -139,6 +139,9 @@ func hit(u,d,raw=false,source={}):
  u.taken+=actual
  if source:source.dealt+=actual
  note("%s −%d HP  (%d incoming, %d left)"%[u.name,actual,initial,u.h])
+ if u.h and u.get("boss",false) and actual:
+  Titan.retaliate(self,u.h+actual)
+  return
  if !u.h:
   u.losses+=1
   if source and source.i!=u.i:source.kills+=1
@@ -166,7 +169,7 @@ func strike(u,t,v):
  hit(t,d,u.f==5 and u.k==3,u)
  if t.h==old:return
  if t.get("boss",false):
-  if u.drain:restore(u,u,2)
+  if u.h and u.drain:restore(u,u,2)
   return
  if u.drain or (u.f==3 and u.k==0 and !t.h):restore(u,u,2)
  if !t.h:

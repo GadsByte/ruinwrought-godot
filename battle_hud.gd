@@ -163,8 +163,9 @@ func refresh(app,u,prediction):
   app.ink("ENTOMBED TITAN    %d / %d HP"%[s.titan.h,s.titan.max],x+6,y+20,17,"efce94")
   app.draw_rect(Rect2(x+6,y+32,290,6),Color("503531"))
   app.draw_rect(Rect2(x+6,y+32,290.0*s.titan.h/s.titan.max,6),Color("ec916f"))
-  app.ink("%s   •   %dd6"%[s.pattern,s.dice],x+6,y+64,20,"ffa68a")
-  app.ink("Round end   /   %d threatened"%at_risk,x+6,y+90,17)
+  if s.warning:app.ink(s.warning,x+6,y+64,20,"ffa68a")
+  if s.difficulty==0:app.ink("Round end   /   %d threatened"%at_risk,x+6,y+90,17)
+  elif s.difficulty==1:app.ink("Round end   /   Tiles hidden",x+6,y+90,17)
   h-=106
   y+=106
  var compact=!expanded or app.aiming

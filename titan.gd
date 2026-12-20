@@ -1,6 +1,7 @@
 extends RefCounted
 # One target, seven occupied cells. Keep the boss out of the player activation list.
-static func setup(g,faction,army):
+const LEVELS=["Easy","Medium","Hard"]
+static func setup(g,faction,army,difficulty=0):
  g.start([faction,0],army,2,false,{"solo":true,"cap":0,"control":false})
  var s=g.s
  s.turn=0
@@ -23,6 +24,10 @@ static func setup(g,faction,army):
  boss.mp=0
  boss.help="One target. Immune to push, pull, Pin and slow."
  s.titan=boss
+ s.difficulty=difficulty
+ s.waves=0
+ s.impact=[]
+ s.warning=""
  s.body=[boss.p]
  for direction in g.D:s.body.append(boss.p+direction)
  s.danger=[]
@@ -36,12 +41,12 @@ static func warn(g,forced=0):
  var s=g.s
  var origin=s.titan.p
  var die=forced if forced else g.rng.randi_range(1,6)
- s.danger=[]
+ s.impact=[]
  s.dice=1
  if die<=2:
   s.pattern="Earthshatter"
   for p in s.tiles:
-   if g.dist(p,origin)==2:s.danger.append(p)
+   if g.dist(p,origin)==2:s.impact.append(p)
  elif die<=4:
   s.pattern="Cleave"
   s.dice=2
@@ -49,7 +54,7 @@ static func warn(g,forced=0):
   for k in 3:
    for distance in [2,3]:
     var p=origin+g.D[(facing+k)%6]*distance
-    if s.tiles.has(p):s.danger.append(p)
+    if s.tiles.has(p):s.impact.append(p)
  else:
   s.pattern="Falling Ruin"
   var occupied=[]
@@ -61,13 +66,18 @@ static func warn(g,forced=0):
    else:free.append(p)
   for j in 4:
    var pool=occupied if occupied else free
-   s.danger.append(pool.pop_at(g.rng.randi_range(0,pool.size()-1)))
- g.note("Warning • %s • %dd6 at round end"%[s.pattern,s.dice])
+   s.impact.append(pool.pop_at(g.rng.randi_range(0,pool.size()-1)))
+ # Only public cells go to the renderer and hover inspector.
+ s.danger=s.impact.duplicate() if s.difficulty==0 else []
+ s.warning=""
+ if s.difficulty==0:s.warning="%s • %dd6"%[s.pattern,s.dice]
+ elif s.difficulty==1:s.warning=s.pattern
+ if s.warning:g.note("Warning • "+s.warning)
 
 static func resolve(g):
  var s=g.s
  g.note("Titan • "+s.pattern)
- for p in s.danger:
+ for p in s.impact:
   var target=g.at(p)
   if !target or !target.h:continue
   var damage=g.rng.randi_range(1,6)
@@ -79,6 +89,30 @@ static func resolve(g):
    if target.f==8 and target.k==3 and g.dist(target.p,s.titan.p)==2:
     g.hit(s.titan,2,false,target)
   if !s.titan.h:break
+
+# A burst is part of the damage command. Replay and rollback include
+# its threshold flags, rolls, saves and evades just like an ordinary strike.
+static func retaliate(g,previous):
+ var s=g.s
+ if s.difficulty==0:return
+ while s.titan.h>0 and s.waves<2:
+  var threshold=[66,33][s.waves]*s.titan.max
+  if previous*100<=threshold or s.titan.h*100>threshold:return
+  s.waves+=1
+  var reach=s.waves
+  var victims=[]
+  for unit in s.units:
+   if unit.h and g.dist(unit.p,s.titan.p)<=reach+1:victims.append(unit)
+  g.note("Titan shockwave • radius %d • 2d6 • %d caught"%[reach,victims.size()])
+  var counters=[]
+  for unit in victims:
+   var old=unit.h
+   g.hit(unit,g.rng.randi_range(1,6)+g.rng.randi_range(1,6),false,s.titan)
+   if unit.h and unit.h<old:
+    g.evade(unit)
+    if unit.f==8 and unit.k==3 and g.dist(unit.p,s.titan.p)==2:counters.append(unit)
+  for unit in counters:
+   if s.titan.h:g.hit(s.titan,2,false,unit)
 
 static func finished(g):
  var s=g.s
@@ -98,4 +132,4 @@ static func report(g):
  for x in s.units:
   if x.h:alive+=1
   healed+=x.restored
- return "\n\n".join([s.end.to_upper()+"   /   ENTOMBED TITAN",g.N[s.fs[0]]+"   •   Round "+str(s.round),"Survivors   %d / %d"%[alive,s.army],"Titan HP   %d / %d"%[s.titan.h,s.titan.max],"Damage dealt   %d     •     Healing   %d"%[s.titan.taken,healed],"Final events","\n".join(s.log.slice(0,5))])
+ return "\n\n".join([s.end.to_upper()+"   /   ENTOMBED TITAN",LEVELS[s.difficulty]+"   /   "+g.N[s.fs[0]]+"   •   Round "+str(s.round),"Survivors   %d / %d"%[alive,s.army],"Titan HP   %d / %d"%[s.titan.h,s.titan.max],"Damage dealt   %d     •     Healing   %d"%[s.titan.taken,healed],"Final events","\n".join(s.log.slice(0,5))])

@@ -276,6 +276,16 @@ func run():
  assert(app.screen=="hunts")
  for army_size in [6,9]:
   assert(play_full_hunt(army_size))
+ for level in 3:
+  for army in [6,9]:check_shockwaves(level,army)
+ app.hunt_level.select(2)
+ app.start_hunt()
+ app.send("Lock",Vector2i.ZERO)
+ await process_frame
+ assert(app.game.s.difficulty==2 and app.game.s.warning=="")
+ app.rematch()
+ assert(app.game.s.difficulty==2 and app.game.s.waves==0)
+ print("Titan difficulty and shockwave checks passed")
  print("Titan hunt checks passed")
  print("Presentation checks passed")
  print("Practice scenarios passed")
@@ -318,3 +328,43 @@ func play_full_hunt(army_size):
      dest=cell
   if !g.play(cmd,dest):return false
  return false
+
+func check_shockwaves(level,army):
+ var g=load("res://rules.gd").new()
+ g.Titan.setup(g,0,army,level)
+ assert(g.play("Lock",Vector2i.ZERO))
+ var s=g.s
+ var boss=s.titan
+ for die in [1,3,5]:
+  g.Titan.warn(g,die)
+  assert(s.impact.size()=={1:12,3:6,5:4}[die])
+  assert((level==0 and s.danger==s.impact) or (level!=0 and s.danger.is_empty()))
+  if level==1:assert(s.warning==s.pattern)
+  if level==2:assert(!s.warning and !s.log)
+ var attacker=s.units[3]
+ var mid=s.units[1]
+ var far=s.units[2]
+ attacker.p=boss.p+Vector2i.LEFT*2
+ mid.p=boss.p+Vector2i.LEFT*3
+ far.p=boss.p+Vector2i.LEFT*4
+ attacker.h=40
+ mid.h=40
+ var first=floori(boss.max*0.66)
+ boss.h=first+1
+ assert(g.play("Select",attacker.p))
+ assert(g.play("Attack",boss.p+Vector2i.LEFT))
+ assert(!mid.taken and !far.taken)
+ if level==0:
+  assert(!attacker.taken and !s.waves)
+  return
+ assert(s.waves==1 and attacker.taken>=2 and attacker.taken<=12)
+ var prior=attacker.taken
+ g.hit(boss,1)
+ assert(attacker.taken==prior)
+ boss.h=floori(boss.max*0.33)+1
+ g.hit(boss,1)
+ assert(s.waves==2 and attacker.taken>prior and mid.taken>=2 and mid.taken<=12 and !far.taken)
+ g.Titan.warn(g,1)
+ prior=attacker.taken
+ g.Titan.resolve(g)
+ assert(attacker.taken>prior)
