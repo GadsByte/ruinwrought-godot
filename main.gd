@@ -409,6 +409,7 @@ func centre():
  zoom=1
  queue_redraw()
 func choose(a):
+ battle_ui.reset_hint()
  if a=="Brace":
   brace()
   return
@@ -461,8 +462,24 @@ func _unhandled_input(e):
  if e is InputEventKey and e.pressed and e.keycode==[KEY_C,KEY_HOME,KEY_SPACE][prefs.values["Centre camera"]]:
   centre()
   return
+ if e is InputEventKey and e.pressed and !e.echo and !game.s.deploy and !game.s.pending:
+  if e.keycode==[KEY_L,KEY_V,KEY_B][prefs.values["Toggle record"]]:
+   battle_ui.toggle.pressed.emit()
+   return
+  if e.keycode==[KEY_M,KEY_W,KEY_G][prefs.values["Move key"]] and unit_buttons.Move.visible:
+   choose("Move")
+   return
+  if e.keycode==[KEY_A,KEY_F,KEY_T][prefs.values["Attack key"]] and unit_buttons.Attack.visible:
+   choose("Attack")
+   return
+  if e.keycode==[KEY_S,KEY_Q,KEY_R][prefs.values["Skill key"]]:
+   for key in ["Arc","Skill","Heal"]:
+    if unit_buttons[key].visible:
+     choose(key)
+     return
  if e is InputEventMouse:e=make_input_local(e)
  if e is InputEventMouseMotion:
+  battle_ui.reset_hint()
   if not field().has_point(e.position):
    hover=Vector2i(-100,-100)
    queue_redraw()
@@ -477,6 +494,7 @@ func _unhandled_input(e):
     best=d
   queue_redraw()
  if e is InputEventMouseButton and e.pressed:
+  battle_ui.reset_hint()
   if not field().has_point(e.position):return
   if e.button_index==1:
    var hit_cell=Vector2i(-100,-100)
@@ -505,40 +523,7 @@ func _draw():
  layout_actions(u)
  var r=radius()
  var prediction=Targeting.preview(game,u,action,hover) if aiming and u else {"cells":[],"lines":[]}
- for p in s.tiles:
-  var v=pos(p)
-  var poly=PackedVector2Array()
-  for i in 6:poly.append(v+Vector2.UP.rotated(i*PI/3)*(r-1.4))
-  var tile=s.tiles[p]
-  var c="374648" if (p.x+p.y)%2 else "304044"
-  if tile.terrain:c="854935" if tile.terrain=="!" else "665571"
-  if tile.owner>=0:c="806839"
-  if game.placing_hazards():
-   if game.hazard_legal(p):c="487d69"
-  elif s.deploy:
-   if Vector2i(p.x+floori(p.y/2.0),p.y) in game.Layout.layout(s.n).spawns[game.actor()]:c="487d69"
-   if s.placing>=0 and s.units[s.placing].p==p:c="c68a45"
-  elif s.pending:
-   if p in s.pending.options:c="487d69"
-  elif u and game.legal(u,action,p):c="487d69" if action=="Move" else "9e5548"
-  if p in prediction.cells:c="bf8335" if action in ["Attack","Arc"] else "288b92"
-  if prefs.values.Highlights:
-   if c=="487d69":c="168d77"
-   if c=="9e5548":c="d54e37"
-  board.tile(p,v,r,c)
-  if p in prediction.cells:draw_polyline(poly+PackedVector2Array([poly[0]]),Color("ffdf91"),3)
-  if p==hover or (u and u.p==p):
-   poly.append(poly[0])
-   draw_polyline(poly,Color.WHITE,2)
-  if tile.owner>=0:
-   var objective_color=Color(colors[tile.owner])
-   if tile.spent:objective_color=objective_color.darkened(0.5)
-   draw_arc(v,r*0.67,0,TAU,24,objective_color,2.0,true)
-   var objective_size=clampi(int(r*.32),10,20)
-   var progress=" "+str(s.streak.get(tile.owner,0))+"/3" if s.control else ""
-   ink("P%d"%(tile.owner+1)+progress,v.x-r*.5,v.y-r*.48,objective_size)
-   if tile.spent:draw_line(v+Vector2(-0.26,0.22)*r,v+Vector2(0.26,-0.22)*r,objective_color,2.0)
-  if tile.terrain:ink(tile.terrain,v.x-5,v.y+6)
+ board.render(self,s,u,r,prediction)
  UnitRenderer.render(self,s,r)
  var area=field()
  draw_rect(Rect2(-position.x,-position.y,1440+2*position.x,84),Color("10191c"))
@@ -575,6 +560,7 @@ func _draw():
  battle_ui.refresh(self,u,prediction)
 
 func _process(_delta):
+ if game.s:battle_ui.update_hint(self,_delta)
  if net and game.s and game.s.pending and game.s.pending.optional:
   if prompt_rev!=game.s.rev:
    prompt_rev=game.s.rev

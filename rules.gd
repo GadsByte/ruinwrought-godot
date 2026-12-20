@@ -144,6 +144,7 @@ func hit(u,d,raw=false,source={}):
 func shift(u,p):
  release_hold(u)
  u.p=p
+ note("%s moved to (%d, %d)"%[u.name,p.x+floori(p.y/2.0)+1,p.y+1])
  if s.tiles[p].terrain=="!":
   note(u.name+" on hazard")
   hit(u,rng.randi_range(1,4),true)
@@ -165,8 +166,12 @@ func strike(u,t,v):
   return
  if u.k==3 and u.f==1 and t.f!=5:
   var p=t.p+(t.p-u.p)
-  if s.tiles.has(p) and !at(p):shift(t,p)
-  elif rng.randi_range(1,6)>=5:t.pin=true
+  if s.tiles.has(p) and !at(p):
+   note(t.name+" pushed one hex")
+   shift(t,p)
+  elif rng.randi_range(1,6)>=5:
+   t.pin=true
+   note(t.name+" pinned")
  if (u.k==0 and u.f in [4,6]) or (u.k==1 and u.f==8) or (u.k==3 and u.f==7):t.slow=2 if u.k==3 else 1
  evade(t)
  if t.f==8 and t.k==3 and dist(u.p,t.p)==1:hit(u,2,false,t)
@@ -412,6 +417,7 @@ func advance():
    if x.h and !x.done and x.i==s.turn:return
  if checkpoint() or victory(s.cap>0 and s.round>=s.cap):return
  s.round+=1
+ note("New round")
  s.passed.clear()
  for x in s.units:
   x.done=false
@@ -491,7 +497,10 @@ var interrupted=[]
 func ask(seat,title,options,optional):
  if s.practice and seat!=0:return null
  if options.is_empty() or prompt:return null
- if answers:return answers.pop_front()
+ if answers:
+  var answer=answers.pop_front()
+  note("P%d • %s • %s"%[seat+1,title,"declined" if answer==null else "accepted"])
+  return answer
  prompt={"seat":seat,"title":title,"options":options,"optional":optional}
  return null
 

@@ -31,3 +31,43 @@ func tile(key,v,r,c):
  node.position=Vector3(v.x,-v.y,0)
  node.scale=Vector3.ONE*(r-0.7)
  node.material_override.albedo_color=Color(c)
+
+# Project the board independently of token and HUD rendering.
+func render(view,s,u,r,prediction):
+ var game=view.game
+ var action=view.action
+ var zone=game.Layout.layout(s.n).spawns[game.actor()] if s.deploy else []
+ for p in s.tiles:
+  var v=view.pos(p)
+  var poly=PackedVector2Array()
+  for i in 6:poly.append(v+Vector2.UP.rotated(i*PI/3)*(r-1.4))
+  var tile=s.tiles[p]
+  var c="374648" if (p.x+p.y)%2 else "304044"
+  if tile.terrain:c="854935" if tile.terrain=="!" else "665571"
+  if tile.owner>=0:c="806839"
+  if game.placing_hazards():
+   if game.hazard_legal(p):c="487d69"
+  elif s.deploy:
+   if Vector2i(p.x+floori(p.y/2.0),p.y) in zone:c="487d69"
+   if s.placing>=0 and s.units[s.placing].p==p:c="c68a45"
+  elif s.pending:
+   if p in s.pending.options:c="487d69"
+  elif u and game.legal(u,action,p):c="487d69" if action=="Move" else "9e5548"
+  if p in prediction.cells:c="bf8335" if action in ["Attack","Arc"] else "288b92"
+  if view.prefs.values.Highlights:
+   if c=="487d69":c="168d77"
+   if c=="9e5548":c="d54e37"
+  self.tile(p,v,r,c)
+  if p in prediction.cells:view.draw_polyline(poly+PackedVector2Array([poly[0]]),Color("ffdf91"),3)
+  if p==view.hover or (u and u.p==p):
+   poly.append(poly[0])
+   view.draw_polyline(poly,Color.WHITE,2)
+  if tile.owner>=0:
+   var objective_color=Color(view.colors[tile.owner])
+   if tile.spent:objective_color=objective_color.darkened(0.5)
+   view.draw_arc(v,r*0.67,0,TAU,24,objective_color,2.0,true)
+   var objective_size=clampi(int(r*.32),10,20)
+   var progress=" "+str(s.streak.get(tile.owner,0))+"/3" if s.control else ""
+   view.ink("P%d"%(tile.owner+1)+progress,v.x-r*.5,v.y-r*.48,objective_size)
+   if tile.spent:view.draw_line(v+Vector2(-0.26,0.22)*r,v+Vector2(0.26,-0.22)*r,objective_color,2.0)
+  if tile.terrain:view.ink(tile.terrain,v.x-5,v.y+6)

@@ -10,6 +10,37 @@ var expanded=false
 var last_rev=-1
 var last_text=""
 var flash
+var hint
+var elapsed=0.0
+var hint_rev=-1
+
+func reset_hint():
+ elapsed=0.0
+ if is_instance_valid(hint):hint.hide()
+
+func update_hint(app,dt):
+ var g=app.game
+ if !is_instance_valid(hint):return
+ if hint_rev!=g.s.rev:
+  reset_hint()
+  hint_rev=g.s.rev
+ var cursor=app.get_local_mouse_position()
+ if g.s.end or g.s.deploy or app.aiming or g.s.pending or !app.field().has_point(cursor) or app.get_viewport().gui_get_hovered_control():
+  reset_hint()
+  return
+ elapsed+=dt
+ if elapsed<[0.5,0.0,1.0][app.prefs.values["Tooltip delay"]] or hint.visible:return
+ var x=g.at(app.hover)
+ if !x or !x.h or cursor.distance_to(app.pos(x.p))>app.radius():return
+ var tags=Effects.describe(g,x)
+ if !tags:return
+ hint.text=x.name+"\n"+"\n".join(tags.values())
+ hint.reset_size()
+ var area=app.field()
+ var point=cursor+Vector2(20,18)
+ if point.y+hint.size.y>area.end.y:point.y=cursor.y-hint.size.y-18
+ hint.position=point.clamp(area.position,area.end-hint.size)
+ hint.show()
 var last_events=0
 
 func box(parent,font):
@@ -32,6 +63,17 @@ func build(app):
  last_events=0
  last_text=""
  var fs=17+3*app.prefs.values["Battle text"]
+ hint=Label.new()
+ hint.mouse_filter=Control.MOUSE_FILTER_IGNORE
+ hint.add_theme_font_size_override("font_size",fs)
+ var style=StyleBoxFlat.new()
+ style.bg_color=Color("10191c")
+ style.set_content_margin_all(10)
+ style.border_color=Color("d6bd83")
+ style.set_border_width_all(1)
+ hint.add_theme_stylebox_override("normal",style)
+ app.panel.add_child(hint)
+ reset_hint()
  details=box(app.panel,fs)
  record=box(app.panel,fs-1)
  toggle=app.btn("Battle record",0,0,294,func():
@@ -70,7 +112,7 @@ func button(title,x,cb):
  return b
 
 func hide_all():
- for c in [details,record,toggle,results,flash]:c.hide()
+ for c in [hint,details,record,toggle,results,flash]:c.hide()
 
 static func summary(g):
  var s=g.s
@@ -113,8 +155,9 @@ func refresh(app,u,prediction):
  var x=area.end.x+14
  var y=area.position.y+12
  var h=area.size.y-24
- var split=0 if expanded else floori(h*0.64)
- details.visible=!expanded
+ var compact=!expanded or app.aiming
+ var split=floori(h*0.64) if compact else 0
+ details.visible=compact
  details.position=Vector2(x,y)
  details.size=Vector2(310,maxi(1,split-6))
  var lines=["Choose a ready unit" if !u else (app.action if app.aiming else "Selected")+"  /  "+u.name]
@@ -131,12 +174,13 @@ func refresh(app,u,prediction):
   lines.append("Attack %s   •   Range %s"%[[str(base),"%d–%d"%[base-1,base+1],g.dice_profile(a.k)][s.mode],"1–3" if a.k==1 else "1"])
   var tags=Effects.describe(g,a)
   for symbol in tags:lines.append(symbol+"   "+tags[symbol])
-  lines.append(a.help)
+  if a.help not in lines:lines.append(a.help)
  if s.tiles.has(app.hover):
   var tile=s.tiles[app.hover]
   if tile.owner>=0:lines.append("P%d objective • "%(tile.owner+1)+("spent" if tile.spent else "ready"))
   elif tile.terrain:lines.append("Hazard • 1d4" if tile.terrain=="!" else "Mire • 2 MP")
  if u:
+  if inspected!=u:lines.append("Selected • "+u.name)
   lines.append(("Melee or Arc" if u.atk else "Melee and Arc spent") if u.name=="Vitriol Projector" else ("Attack ready" if u.atk else "Attack spent"))
   if u.k in [2,4,5]:lines.append("Action ready" if u.act else "Action spent")
   lines.append("Free selection" if s.preview else "Activation committed")
@@ -148,6 +192,7 @@ func refresh(app,u,prediction):
   last_text=copy
  toggle.show()
  toggle.text="Collapse record" if expanded else "Battle record   +"
+ toggle.disabled=app.aiming
  toggle.position=Vector2(x,y+split)
  record.show()
  record.position=Vector2(x,y+split+50)

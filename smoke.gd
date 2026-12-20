@@ -143,7 +143,7 @@ func run():
   app.go_back()
   assert(app.screen=="title")
  app.navigate("settings")
- assert(app.prefs.inputs.size()==16)
+ assert(app.prefs.inputs.size()==20)
  app.navigate("local")
  app.begin()
  var match_game=app.game
@@ -184,6 +184,21 @@ func run():
  app.send("Select",surgeon.p)
  app.send("Heal",match_game.s.units[0].p)
  assert(surgeon.restored>0)
+ app.practice_start()
+ var ally=match_game.s.units[0]
+ ally.arm=1
+ ally.mark=1
+ ally.cover=true
+ assert(app.battle_ui.Effects.describe(match_game,ally).size()>=3)
+ assert(match_game.damage_after(ally,6,false,false)==2)
+ assert(match_game.damage_after(ally,6,false,true)==3)
+ assert(match_game.damage_after(ally,6,true,false)==6)
+ app.practice_example()
+ assert(match_game.s.units[0].taken==0)
+ assert(match_game.play("Choose",match_game.s.pending.options[0]))
+ assert(match_game.s.units[0].taken==3)
+ for i in 305:match_game.note(str(i))
+ assert(match_game.s.log.size()==300 and match_game.s.log[0].ends_with("304"))
  print("Presentation checks passed")
  print("Practice scenarios passed")
  print("All seven battlefield sizes fit the initial viewport")
