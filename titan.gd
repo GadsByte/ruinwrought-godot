@@ -1,8 +1,10 @@
 extends RefCounted
 # One target, seven occupied cells. Keep the boss out of the player activation list.
+const DEADLINE=6
+const ULTIMATE="Worldbreaker"
 const LEVELS=["Easy","Medium","Hard"]
 static func setup(g,faction,army,difficulty=0):
- g.start([faction,0],army,2,false,{"solo":true,"cap":0,"control":false})
+ g.start([faction,0],army,2,false,{"solo":true,"cap":DEADLINE,"control":false})
  var s=g.s
  s.turn=0
  s.first=0
@@ -39,6 +41,13 @@ static func setup(g,faction,army,difficulty=0):
 
 static func warn(g,forced=0):
  var s=g.s
+ if s.round>=s.cap:
+  s.pattern=ULTIMATE
+  s.impact=[]
+  s.danger=[]
+  s.warning=""
+  g.note("Final round • Slay the Titan before Worldbreaker strikes.")
+  return
  var origin=s.titan.p
  var die=forced if forced else g.rng.randi_range(1,6)
  s.impact=[]
@@ -76,6 +85,20 @@ static func warn(g,forced=0):
 
 static func resolve(g):
  var s=g.s
+ if s.round>=s.cap:
+  if !s.titan.h:return
+  # This is the encounter deadline, independent of saves and mitigation.
+  for unit in s.units:
+   if unit.h:
+    unit.taken+=unit.h
+    s.titan.dealt+=unit.h
+    unit.h=0
+    unit.dead=true
+    unit.losses+=1
+    s.titan.kills+=1
+  s.worldbreaker=true
+  g.note("Worldbreaker struck. The entire warband was destroyed.")
+  return
  g.note("Titan • "+s.pattern)
  for p in s.impact:
   var target=g.at(p)
@@ -121,6 +144,7 @@ static func finished(g):
    if x.h:return false
  s.winner=0 if !s.titan.h else -1
  s.end="Titan slain" if !s.titan.h else "Warband fallen"
+ if s.get("worldbreaker",false):s.end="Worldbreaker unleashed"
  s.result="Boss Hunt"
  s.danger=[]
  return true

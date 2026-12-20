@@ -164,10 +164,14 @@ func refresh(app,u,prediction):
   app.draw_rect(Rect2(x+6,y+32,290,6),Color("503531"))
   app.draw_rect(Rect2(x+6,y+32,290.0*s.titan.h/s.titan.max,6),Color("ec916f"))
   if s.warning:app.ink(s.warning,x+6,y+64,20,"ffa68a")
-  if s.difficulty==0:app.ink("Round end   /   %d threatened"%at_risk,x+6,y+90,17)
+  if s.round==s.cap:app.ink("FINAL ROUND • Kill the Titan",x+6,y+65,19,"ff9678")
+  elif s.difficulty==0:app.ink("Round end   /   %d threatened"%at_risk,x+6,y+90,17)
   elif s.difficulty==1:app.ink("Round end   /   Tiles hidden",x+6,y+90,17)
-  h-=106
-  y+=106
+  var left=s.cap-s.round+1
+  var charge="Worldbreaker • %d rounds left"%left if left>1 else "Worldbreaker hits at round end"
+  app.ink(charge,x+6,y+116,17,"ff9678" if left<=2 else "efce94")
+  h-=132
+  y+=132
  var compact=!expanded or app.aiming
  var split=floori(h*0.64) if compact else 0
  details.visible=compact

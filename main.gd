@@ -123,10 +123,11 @@ func menu(msg=""):
  hunt_size.size.x=395
  hunt_level=opt(["Easy   /   Show attack and tiles","Medium   /   Attack name only","Hard   /   No advance warning"],94,500,hunt_difficulty)
  hunt_level.size.x=395
- label("Offline   •   Classic dice   •   No round limit",94,561,480,44,17)
+ label("Offline   •   Classic dice   •   6 rounds",94,561,480,44,17)
  label("ATTACKS   /   END OF ROUND",584,310,700,42).modulate=Color("e1c58d")
  label("Earthshatter   •   1d6 on the ring around its body\nCleave   •   2d6 along three rays\nFalling Ruin   •   1d6 on four hexes",584,368,764,130,21)
  label("Easy shows numbered danger hexes. Medium and Hard add\nimmediate shockwaves when the Titan falls to 66% and 33%.\nThey deal 2d6 within one and then two hexes of its body.\nAttack any bronze hex. All seven share one health pool.",584,522,790,146,19)
+ label("For six rounds the Titan gathers its strength. Slay it by the end of round 6 or Worldbreaker destroys your entire army.",94,624,1260,46,18).modulate=Color("efce94")
  btn("Deploy warband",962,770,365,start_hunt)
  screens.hunts=panel.get_children().slice(start)
  start=panel.get_child_count()

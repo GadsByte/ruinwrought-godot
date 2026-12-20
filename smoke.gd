@@ -286,6 +286,11 @@ func run():
  app.rematch()
  assert(app.game.s.difficulty==2 and app.game.s.waves==0)
  print("Titan difficulty and shockwave checks passed")
+ for difficulty in 3:
+  for roster in [6,9]:
+   check_deadline(difficulty,roster,false)
+   check_deadline(difficulty,roster,true)
+ print("Worldbreaker deadline checks passed")
  print("Titan hunt checks passed")
  print("Presentation checks passed")
  print("Practice scenarios passed")
@@ -368,3 +373,26 @@ func check_shockwaves(level,army):
  prior=attacker.taken
  g.Titan.resolve(g)
  assert(attacker.taken>prior)
+
+func check_deadline(level,army,kill):
+ var g=load("res://rules.gd").new()
+ g.Titan.setup(g,0,army,level)
+ assert(g.play("Lock",Vector2i.ZERO))
+ var s=g.s
+ assert(s.cap==6)
+ s.round=5
+ for unit in s.units:unit.done=true
+ s.impact=[]
+ g.advance()
+ assert(s.round==6 and !s.end and s.pattern=="Worldbreaker" and !s.danger)
+ for i in army:
+  var unit=s.units[i]
+  assert(!s.end and g.play("Select",unit.p))
+  if kill and i==army-1:
+   unit.p=s.titan.p+Vector2i.LEFT*2
+   s.titan.h=1
+   assert(g.play("Attack",s.titan.p+Vector2i.LEFT))
+  else:assert(g.play("End",Vector2i.ZERO))
+ assert(s.round==6 and s.end==("Titan slain" if kill else "Worldbreaker unleashed"))
+ for unit in s.units:assert((unit.h>0)==kill)
+ assert(!g.play("End",Vector2i.ZERO))
