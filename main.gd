@@ -62,8 +62,18 @@ func clear():
   panel.theme.set_stylebox(style,"Button",box)
  add_child(panel)
  queue_redraw()
+func fit_window():
+ var extent=get_viewport_rect().size
+ position=((extent-Vector2(1440,900))*0.5).round()
+ board.camera.size=extent.y
+ board.camera.position=Vector3(extent.x*0.5-position.x,position.y-extent.y*0.5,500)
+ if screen=="guide" and !game.s and panel:layout_guide(extent.x)
+ queue_redraw()
+
 func _ready():
  add_child(board)
+ get_viewport().size_changed.connect(fit_window)
+ fit_window()
  RenderingServer.set_default_clear_color(Color("10191c"))
  multiplayer.peer_connected.connect(connected)
  multiplayer.server_disconnected.connect(func():menu("Host disconnected"))
@@ -363,6 +373,7 @@ func _unhandled_input(e):
   go_back()
   return
  if !game.s:return
+ if e is InputEventMouse:e=make_input_local(e)
  if e is InputEventMouseMotion:
   if not Rect2(0,84,1100,706).has_point(e.position):
    hover=Vector2i(-100,-100)
@@ -539,10 +550,24 @@ const DOSSIER=[
  ]
 ]
 func guide_text(copy,x,y,w,h):
- var line=label(copy,x,y,w,h,20)
+ var line=Label.new()
  line.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
  line.vertical_alignment=VERTICAL_ALIGNMENT_TOP
- return line
+ line.add_theme_font_size_override("font_size",21)
+ line.text=copy
+ line.set_meta("paragraph",true)
+ return ui(line,x,y,w,h)
+
+func layout_guide(width):
+ # Keep text readable on ultrawide displays without stretching every line.
+ var extra=clampf((width-1440.0)*0.5,0,190)
+ for child in panel.get_children():
+  if !child.has_meta("base_rect"):child.set_meta("base_rect",child.get_rect())
+  var original=child.get_meta("base_rect")
+  var left=original.position.x<710
+  child.position.x=original.position.x+(-extra if left else extra*0.25)
+  if child.has_meta("paragraph"):
+   child.size.x=original.size.x+extra*0.75
 func choose_faction(index):
  guide_faction=index
  guide_role=0
@@ -578,6 +603,7 @@ func open_guide():
  btn("Back",80,786,196,go_back)
  label("Round 4   /   Solo practice",710,786,326,46,18)
  btn("Test Battle",1040,786,300,practice_start)
+ layout_guide(get_viewport_rect().size.x)
 func practice_start():
  game.start_practice(guide_faction)
  hover=Vector2i(-100,-100)

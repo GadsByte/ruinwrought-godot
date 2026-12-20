@@ -1,7 +1,7 @@
 extends Node3D
 var tiles={}
+var camera=Camera3D.new()
 func _ready():
- var camera=Camera3D.new()
  camera.projection=Camera3D.PROJECTION_ORTHOGONAL
  camera.size=900
  camera.position=Vector3(720,-450,500)

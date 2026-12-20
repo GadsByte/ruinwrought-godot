@@ -62,7 +62,23 @@ func run():
   await process_frame
  for faction in 2:
   app.choose_faction(faction)
-  for role in 6:app.choose_role(role)
+  for role in 6:
+   app.choose_role(role)
+   for resolution in [Vector2(1152,720),Vector2(1440,900),Vector2(1920,1080),Vector2(3440,1440)]:
+    var scale_factor=minf(resolution.x/1440.0,resolution.y/900.0)
+    var width=resolution.x/scale_factor
+    app.layout_guide(width)
+    await process_frame
+    var paragraphs=0
+    for child in app.panel.get_children():
+     if !child.has_meta("paragraph"):continue
+     paragraphs+=1
+     assert(child.get_line_count()>1)
+     assert(child.size.y<=child.get_meta("base_rect").size.y+1)
+     for other in app.panel.get_children():
+      if other!=child:assert(!child.get_rect().intersects(other.get_rect()))
+    assert(paragraphs==3)
+  print("Guide layout checks passed for faction ",faction)
   app.practice_start()
   var battle=app.game
   assert(battle.s.practice and battle.s.round==4 and battle.actor()==0)
